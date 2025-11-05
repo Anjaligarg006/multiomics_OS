@@ -1,0 +1,95 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+
+```{r}
+
+library(vcfR)
+library(tidyverse)
+```
+
+
+
+
+```{r}
+
+vcf_file <- "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal2b/somatic_TP53_ed.txt"
+    vcf_obj <- read.vcfR(vcf_file)
+    gt_matrix <- extract.gt(vcf_obj, element = "GT", as.numeric = FALSE)
+gt_matrix <- as.data.frame(gt_matrix)
+
+gt_matrix$pos <- rownames(gt_matrix)
+   
+ gt_matrix_long <- gt_matrix %>%
+  pivot_longer(!pos,
+    names_to = "Sample",
+    values_to = "mutation",
+    values_drop_na = T
+  )
+
+gt_matrix_long_ed <-  gt_matrix_long[!gt_matrix_long$mutation == "0/0",]
+
+# include only lollipop mutations
+gt_matrix_long_ed <- gt_matrix_long_ed[grep(("5_32770540|5_32770963|5_32771193|5_32771256|5_32771334"),gt_matrix_long_ed$pos, invert = T),]
+
+# use these sample with TP53 mutations in survival plots
+substr(gt_matrix_long_ed$Sample,1,4) %>% sort() %>% unique()
+#[1] "0201" "0202" "0209" "0215" "0227" "0305" "0308" "0309" "0310" "0312" "0327" "0407" "0409" "0602" "0615" "0616" "0633" "0718" "0725" "0802"
+#[21] "0806" "1015" "1022" "1103" "1410" "1412" "1712" "1805" "2202" "2303"
+```
+
+
+
+```{r}
+
+
+file1 <- read_excel("~/Anjali_data/CNV_data/Step_15/Input_files/COTC021, 026 and 030 Demographics and NAS 11-26-24.xlsx", sheet = "COTC021 22")
+
+merge_data <- merge(gt_matrix_long_ed, file1, by.x = "Sample_ed", by.y = "Patient ID...28", all.x = TRUE)
+
+write.csv(merge_data,"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/TP53_clinical_data.csv")
+```
+
+
+
+```{r}
+library(trackViewer)
+library(ggsci)
+#https://bioconductor.org/packages/devel/bioc/vignettes/trackViewer/inst/doc/lollipopPlot.html
+#https://www.uniprot.org/uniprotkb/Q29537/entry#family_and_domains - TP53 canine protein
+
+SNP <- c(325,294, 255, 254, 224, 209, 201, 184, 143, 112, 111, 47,23,141)
+sample.gr <- GRanges("chr5", IRanges(SNP, width=1, names=paste0("snp", SNP)))
+
+
+
+# pfam domain info https://www.ebi.ac.uk/interpro/protein/UniProt/Q29537/entry/pfam/#table
+features <- GRanges("chr5", IRanges(c(6, 88, 307), 
+                                    width=c(24, 188, 38),
+                                    names=c("P53_TAD","P53 DNA-binding domain","P53 tetramerisation")))
+
+features$fill <- c("#DFA32D","#800000","#155F83")
+features$height <- c(0.05, 0.02, 0.05)
+
+
+sample.gr$color <- sample.int(1, length(SNP), replace=TRUE)
+sample.gr$score <- c(1,2,1,2,1,1,1,1,21,1,1,1,1,1)
+
+names(sample.gr) <- c("p.Arg325fs","p.Arg294*","p.Arg255fs","p.Gly254*","p.Tyr224fs","p.Glu209*","p.Arg201*","p.Arg184*","p.Cys143fs","p.Thr112fs","p.Trp111*","p.Glu47*","p.Trp23*","p.Asn141fs")
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/TP53_lollipop_plot.pdf", width = 8,height = 6,bg = "white")
+lolliplot(sample.gr, features)
+
+
+```
+
+```{r}
+library(readxl)
+file1 <- read_excel("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/TP53_data.xlsx", sheet = "Sheet3")
+```
+

@@ -1,0 +1,42 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+setwd("~/Anjali_data/CNV_data/Step_15/")
+```
+
+
+```{r}
+
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids <- sprintf("%04d", as.numeric(ids$V1))
+sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV", recursive = T, full.names = T, pattern = "0000.vcf")
+sample_list <- sample_list[grep("isec_data", sample_list)]
+
+```
+
+
+```{r}
+chr_name <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/snpEff/chr_list.txt", header = FALSE)
+
+chr_name$V2 <- gsub("\\s+","", chr_name$V2)
+```
+
+
+```{r}
+
+lapply(1:length(sample_list), function(x){
+  file <-   read.delim(sample_list[x], header = FALSE)
+  merge_data <- merge(file, chr_name, by.x = "V1", by.y = "V2", all.x= TRUE)
+  file$V1 <- merge_data$V1.y
+  file_save <- gsub(".vcf","_mutect2_ed.vcf",sample_list[x])
+  write.table(x = file,file = file_save, quote = FALSE, sep = "\t", col.names = FALSE, row.names = FALSE)
+  })
+
+```
+

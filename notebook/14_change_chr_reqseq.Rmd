@@ -1,0 +1,21 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+file1 <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/sequence_report.tsv") 
+file2 <- read.delim("~/Anjali_data/CNV_data/Step_12/gender_info/step_1/my_organism.geneTrack(1).refSeq", header = T) 
+
+
+merge_data <- merge(file2, file1, by.x = "chrom", by.y = "UCSC.style.name")
+merge_data$chrom <- merge_data$RefSeq.seq.accession
+
+merge_data <- merge_data[c(2,3,1,4:16)]
+colnames(merge_data)[1] <- gsub("^X.", "",colnames(merge_data)[1])
+write.table(merge_data, "~/Anjali_data/CNV_data/Step_12/gender_info/step_1/my_organism.geneTrack_ed.refSeq", row.names = F, quote = F, sep = "\t") 
+```
+

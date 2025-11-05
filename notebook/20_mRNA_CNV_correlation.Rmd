@@ -1,0 +1,117 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(scrattch.hicat)
+library("ggpubr")
+```
+
+```{r,warning=FALSE}
+# load CNV data
+
+file1 <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/input_file/gatk_cnv_annoated_seg2.csv", header = T, sep = ",")
+
+# Split the genes in file1$gene into individual gene names
+file1_split <- file1 %>%
+  mutate(gene = str_split(gene_name, ";")) %>%      
+  unnest(gene)                                 
+
+# Now, filter rows where gene matches any value in file2$V1
+result <- file1_split %>%
+  dplyr::select("sample_id", "calls", "gene")%>% unique() %>%
+  pivot_wider(names_from = "sample_id", values_from = "calls")
+rownames(result) <- result$gene
+
+# Apply mean to each element in the column some of genes in sapmle have multiple seg value henceforth I took mean of all
+result_mean <- as.data.frame(lapply(result, function(column) {
+  sapply(column, mean)  
+}))
+
+result_mean <- result_mean[-1]
+colnames(result_mean) <- gsub("^X0|^X","", colnames(result_mean))
+
+#https://www.nature.com/articles/s41598-020-57942-7
+result_mean[result_mean >0 & result_mean < 0.2] <- ""
+result_mean[result_mean < 0 & result_mean < -0.2] <- ""
+
+result_mean <- result_mean %>%
+  mutate_if(is.character, as.numeric)
+
+result_mean$genes <- rownames(result_mean)
+
+log2_CNV <- result_mean %>% pivot_longer(cols = -genes, names_to = "sample_id", values_to = "log2")
+#log2_CNV <- log2_CNV %>% replace(is.na(.), 0)
+
+```
+
+
+```{r}
+# load mRNA data
+
+file2 <- read.delim("~/Anjali_data/mRNA_seq/Step3/output_files/deep_seq_CNV_match_mrna_counts.csv", header = T, sep = ",")
+file2$X <- NULL
+colnames(file2) <- gsub("^X0|_PRIM_OS|^X","", colnames(file2))
+
+# convert in logCPM
+
+#file2[is.na(file2)] <- 0
+
+rownames(file2) <- file2$GENE_ID
+file2$GENE_ID <- NULL
+
+logCPM_count <- logCPM(as.matrix(file2))
+
+logCPM_count <- as.data.frame(logCPM_count)
+logCPM_count$GENE_ID <- rownames(logCPM_count)
+
+logCPM_count2 <- logCPM_count %>% pivot_longer(names_to = "sample_id", values_to = "logCPM", cols = -GENE_ID)
+
+
+```
+
+
+
+
+```{r}
+
+# compare between all paired genes in each samples
+
+both_data <- merge(logCPM_count2, log2_CNV, by.x = c("GENE_ID","sample_id"), by.y = c("genes","sample_id"))
+
+file3 <- read_excel("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/pathways/pathway_mapped_genes.xlsx", sheet = "Sheet5")
+
+both_data2 <- merge(both_data, file3, by.x ="GENE_ID", by.y = "V1", all.y = TRUE)
+
+both_data2_filtered <- both_data2 %>%
+  filter(!(log2 <= -5 | is.na(log2)))
+
+
+#df <- data.frame("gene"=both_data2$GENE_ID,"log2"= both_data2$log2, "logCPM" = both_data2$logCPM, "pathways"= both_data2$FINAL_ed)
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/correlation/plots/CNV_mRNA_80genes_ineachsample.pdf", bg = "white")
+ggscatter(both_data2_filtered, x = "logCPM", y = "log2", 
+          add = "reg.line", conf.int = TRUE, 
+          cor.coef = TRUE, cor.method = "spearman",
+          xlab = "mRNA expression", ylab = "CNA log2 ratio", point = T, size = 0.01)
+
+
+```
+
+
+```{r}
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/correlation/plots/CNV_mRNA_80genes_ineachsample_inpathways.pdf", bg = "white", width = 12, height = 12)
+ggscatter(both_data2_filtered, x = "logCPM", y = "log2", 
+          add = "reg.line", conf.int = TRUE, 
+          cor.coef = TRUE, cor.method = "spearman",
+          xlab = "mRNA expression", ylab = "CNA log2 ratio", point = T, size = 0.01)+facet_wrap(~FINAL_ed)
+```
+
+
+
+
+

@@ -1,0 +1,320 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+
+library(MutationalPatterns)
+ref_genome <- "BSgenome.Cfamiliaris.CanFam4"
+library(ref_genome, character.only = TRUE)
+library("gridExtra")
+library("NMF")
+library(ggplot2)
+library(dplyr)
+library("ggsci")
+library("gridExtra")
+```
+
+
+#Load SNVs data
+```{r}
+
+vcf_files <- dir("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV",full.names = T, recursive = T, all.files =T, pattern = ".eff.vep.vcf$")
+vcf_files <- vcf_files[grep("isec_data", vcf_files, ignore.case = T, invert = T)]
+
+sample_names <- gsub("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/|/0000.eff.vep.vcf","",vcf_files)
+
+
+grl <- read_vcfs_as_granges(vcf_files, sample_names, ref_genome)
+
+```
+
+
+# Mutation characteristics
+```{r}
+muts <- mutations_from_vcf(grl[[1]])
+types <- mut_type(grl[[1]])
+
+table(types, muts)
+
+context <- mut_context(grl[[1]], ref_genome)
+head(context, 12)
+
+type_context <- type_context(grl[[1]], ref_genome)
+lapply(type_context, head, 12)
+
+type_occurrences <- mut_type_occurrences(grl, ref_genome)
+type_occurrences
+
+```
+
+```{r}
+# Mutational spectrum
+
+p1 <- plot_spectrum(type_occurrences)
+
+p2 <- plot_spectrum(type_occurrences, CT = TRUE)
+
+p3 <- plot_spectrum(type_occurrences, CT = TRUE, 
+                    indv_points = TRUE, legend = F)+ 
+theme(
+axis.title.x = element_text(color="black", size=14, face="bold"),
+axis.title.y = element_text(color="black", size=14, face="bold"),
+axis.text.x = element_text(color="black", size=14, face="bold"),
+axis.text.y = element_text(color="black", size=12, face="bold")
+)+scale_color_cosmic("signature_substitutions")
+
+p3b <- plot_spectrum(type_occurrences, CT = TRUE, 
+                    indv_points = TRUE, legend = T)+ 
+theme(
+axis.title.x = element_text(color="black", size=14, face="bold"),
+axis.title.y = element_text(color="black", size=14, face="bold"),
+axis.text.x = element_text(color="black", size=14, face="bold"),
+axis.text.y = element_text(color="black", size=12, face="bold")
+)+scale_color_cosmic("signature_substitutions")
+
+p4 <- plot_spectrum(type_occurrences, CT = TRUE, 
+                    legend = TRUE, error_bars = "stdev")
+
+plot <- list(p1,p2,p3,p3b,p4)
+
+  pdf('~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/Mutational_spectrum.pdf')
+  pdf.options(width = 8, height = 8)
+  for (i in 1:length(plot)){
+    print(plot[[i]])
+}
+  dev.off()
+
+  
+```
+
+
+
+
+
+
+```{r}
+#96 mutational profile 
+mut_mat <- mut_matrix(vcf_list = grl, ref_genome = ref_genome)
+head(mut_mat)
+
+p5 <- plot_96_profile(mut_mat)
+pdf('~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/96_Mutational_profile_ineachsample.pdf', height = 30)
+p5
+dev.off()
+# in large context 
+mut_mat1 <- mut_matrix(vcf_list = grl, ref_genome = ref_genome, extension = 2)
+head(mut_mat1)
+
+p6 <- plot_profile_heatmap(mut_mat1)
+p6 <- p6+theme(
+axis.title.x = element_text(color="black", size=14, face="bold"),
+axis.title.y = element_text(color="black", size=14, face="bold"),
+axis.text.x = element_text(color="black", size=10, face="bold", angle = 90),
+axis.text.y = element_text(color="black", size=10, face="bold"),
+axis.line = element_line(colour = "black",size = 1, linetype = "solid"))
+
+ggsave("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/96_Mutational_profile_inlargecontext.png", dpi = 600, height = 4, width = 16)
+p6
+
+
+dev.off()
+```
+
+
+
+#Mutational signature
+```{r}
+# De novo mutational signature extraction using - non-negative matrix factorization (NMF)
+
+#First add a small pseudocount to  mutation count matrix:
+
+mut_mat <- mut_mat + 0.0001
+
+#Use the NMF package to generate an estimate rank plot. 
+
+estimate <- nmf(mut_mat, rank = 2:10, method = "brunet", 
+                nrun = 400, seed = 123456, .opt = "v-p")
+
+pdf('~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/NMF_estimate.pdf')
+plot(estimate)
+
+saveRDS(estimate, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/output_files/NMF_estimate.rds")
+
+```
+
+
+
+```{r}
+#Extract mutational signatures from the mutation count matrix 
+nmf_res <- extract_signatures(mut_mat, rank = 5, single_core = TRUE, seed = 123456, nrun = 400) # check with 5??
+#Changing the names of the extracted signatures
+colnames(nmf_res$signatures) <- paste0("Signature",c(1:5))
+
+rownames(nmf_res$contribution) <- paste0("Signature",c(1:5))
+
+saveRDS(nmf_res, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/output_files/nmf_res_sig.rds")
+
+```
+
+
+```{r}
+#COSMIC signature
+signatures = get_known_signatures()
+#cosine similarity of more than 0.85 with an existing COSMIC signature.
+nmf_res <- rename_nmf_signatures(nmf_res, signatures, cutoff = 0.85)
+colnames(nmf_res$signatures)
+```
+
+```{r}
+#Visualizing NMF results
+p7<- plot_96_profile(nmf_res$signatures, condensed = TRUE)+
+   theme(
+axis.title.x = element_text(color="black", size=14, face="bold"),
+axis.title.y = element_text(color="black", size=14, face="bold"),
+axis.text.x = element_text(color="black", size=10, face="bold"),
+axis.text.y = element_text(color="black", size=12, face="bold"),
+axis.line = element_line(colour = "black",size = 0.5, linetype = "solid"))+scale_fill_locuszoom()
+pdf('~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/sig_NMF_results1.pdf', width = 14, height =6 )
+p7  
+  
+p8 <- plot_contribution(nmf_res$contribution, nmf_res$signature, mode = "relative" ) + theme_minimal()+
+   theme(
+axis.title.x = element_text(color="black", size=14, face="bold"),
+axis.title.y = element_text(color="black", size=14, face="bold"),
+axis.text.x = element_text(color="black", size=12, face="bold", angle = 90),
+axis.text.y = element_text(color="black", size=12, face="bold"),
+axis.line = element_line(colour = "black",size = 1, linetype = "solid"))+scale_fill_uchicago()
+
+pdf('~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/sig_NMF_results2.pdf', width = 12, height =6 )
+p8
+
+
+hclust_signatures <- cluster_signatures(nmf_res$signatures, method = "average")
+signatures_order <- colnames(nmf_res$signatures)[hclust_signatures$order]
+hclust_samples <- cluster_signatures(mut_mat, method = "average")
+samples_order <- colnames(mut_mat)[hclust_samples$order]
+
+p9<- plot_contribution_heatmap(nmf_res$contribution,
+  sig_order = signatures_order, sample_order = samples_order,
+  cluster_sigs = FALSE, cluster_samples = FALSE
+)
+
+ggsave("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/sig_NMF_results3.png", dpi = 600, height = 12, width = 6)
+p9+
+   theme(
+axis.title.x = element_text(color="black", size=14, face="bold"),
+axis.title.y = element_text(color="black", size=14, face="bold"),
+axis.text.x = element_text(color="black", size=14, face="bold"),
+axis.text.y = element_text(color="black", size=10, face="bold"),
+axis.line = element_line(colour = "black",size = 1, linetype = "solid"))
+
+dev.off()
+
+  
+```
+
+
+```{r}
+plot_compare_profiles(mut_mat[, 5],
+  nmf_res$reconstructed[, 5],
+  profile_names = c("Original", "Reconstructed"),
+  condensed = TRUE
+)
+```
+
+```{r}
+# Define autosomal chromosomes
+chromosomes <- seqnames(get(ref_genome))[1:39]
+
+# Make a rainfall plot
+p10 <- lapply(1:length(grl), function(x){
+  x<- plot_rainfall(grl[[x]], title = names(grl[x]),chromosomes = chromosomes, cex = 1.5, ylim = 1e+09)
+return(x)
+    })
+
+  pdf('~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/rainfall_plots_in_samples.pdf', width = 20, height = 6)
+  for (i in 1:length(p10)){
+    print(p10[[i]])
+  }
+  
+  dev.off()
+  
+
+
+```
+
+```{r}
+#
+  cos1 <- cos_sim_matrix(mut_mat, signatures)
+```
+
+
+```{r}
+#https://pmc.ncbi.nlm.nih.gov/articles/PMC9266985/#s2
+# find the cosie similary between the procidedt and mutational signature
+cos_sim_samples_signatures <- cos_sim_matrix(nmf_res[["signatures"]], signatures)
+
+plot_cosine_heatmap(cos_sim_samples_signatures, 
+                    cluster_rows = TRUE, cluster_cols = TRUE)
+
+# highest valued
+cos_sim_samples_signatures[1,] %>% sort() %>% tail(n=1)
+cos_sim_samples_signatures[2,] %>% sort() %>% tail(n=1)
+cos_sim_samples_signatures[3,] %>% sort() %>% tail(n=1)
+cos_sim_samples_signatures[4,] %>% sort() %>% tail(n=1)
+cos_sim_samples_signatures[5,] %>% sort() %>% tail(n=1)
+
+saveRDS(cos_sim_samples_signatures, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/output_files/cos_sim_samples_signatures.rds")
+
+```
+
+
+```{r}
+#Signature refitting - strict 
+
+fit_res <- fit_to_signatures_strict(mut_mat, signatures, max_delta = 0.004)
+
+plot_contribution(fit_res$fit_res$contribution,
+  coord_flip = FALSE,
+  mode = "absolute"
+)
+
+dev.off()
+```
+```{r}
+
+# use the same normalization method as in plot_contribution_heatmap 
+# https://github.com/UMCUGenetics/MutationalPatterns/blob/master/R/plot_contribution_heatmap.R
+
+nmf_res_wdoutbayes <- readRDS("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/output_files/nmf_res_sig.rds")
+
+
+  contribution <- nmf_res_wdoutbayes$contribution 
+
+  contribution <- t(contribution)
+  # relative contribution
+  contribution_norm <- contribution / rowSums(contribution)
+  
+  
+   # Make matrix long and set factor levels, to get the correct order for plotting.
+  contribution_norm.m <- contribution_norm %>%
+    as.data.frame() %>%
+    tibble::rownames_to_column("Sample") %>%
+    tidyr::pivot_longer(-Sample, names_to = "Signature", values_to = "Contribution") 
+  
+  #[1] "SBSA"        "SBSB"        "SBSC"        "SBS17b-like" "SBS1-like" 
+more_than_50 <-   contribution_norm.m[contribution_norm.m$Contribution >0.5,]
+
+more_than_30 <-   contribution_norm.m[contribution_norm.m$Contribution >0.3,]
+
+table(more_than_50$Signature)
+
+table(more_than_30$Signature)
+```
+

@@ -1,0 +1,281 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+
+```{r, warning=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(stringr)
+library(colorRamps)
+library(ComplexHeatmap)
+library(RColorBrewer)
+library(colorRamp2)
+library(Polychrome)
+library(data.table)
+library(viridis)
+library(readxl)
+setwd("~/Anjali_data/CNV_data/Step_15/")
+```
+
+
+
+
+```{r}
+# load files
+file1_all <- read.csv("/home/garga7/Anjali_data/CNV_data/Step_4/with_gender/output2/comnined_209_out2.csv")
+
+#https://www.mycancergenome.org/content/disease/osteosarcoma/
+file2 <- read.delim("~/Anjali_data/CNV_data/Step_11/input_files/osteosarcoma_gene.txt", header = F)
+
+file3 <- read_excel("/home/garga7/Anjali_data/CNV_data/Step_4/with_gender/output2/209_sample_clinical_metadata.xlsx", sheet = "Sheet1")
+
+file3$`Coded ID` <- gsub("^26","026" ,file3$`Coded ID`)
+file3$`Coded ID` <-  gsub("^30","030" ,file3$`Coded ID`)
+
+file3$sample_name_add <-paste0(file3$`Patient ID`,"_" ,gsub("/","_" ,file3$`Coded ID`))
+
+# genes selected as per pathways
+file4 <- read_excel("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/pathways/pathway_mapped_genes.xlsx", sheet = "Sheet6")
+```
+
+
+
+
+```{r, warning=FALSE}
+# MRE11A 
+
+file1_split <- file1_all %>%
+  mutate(genes = str_split(gene, ",")) %>%      
+  unnest(genes)                                 
+
+file1_split$genes <- gsub("\\.\\d+","",file1_split$genes)
+
+# Now, filter rows where gene matches any value in file2$V1
+result <- file1_split %>% as.data.frame()%>%
+  filter(genes %in% file2$V1) %>% 
+  select("sample_id", "log2", "genes")%>% unique()%>%
+  pivot_wider(names_from = "sample_id", values_from = "log2")
+
+
+rownames(result) <- result$genes
+
+# Apply mean to each element in the column some of genes in sapmle have multiple seg value henceforth I took mean of all
+result_mean <- as.data.frame(lapply(result, function(column) {
+  sapply(column, mean)  
+}))
+
+result_mean <- result_mean[-1]
+colnames(result_mean) <- gsub("^X","", colnames(result_mean))
+
+#https://www.nature.com/articles/s41598-020-57942-7
+result_mean[result_mean >0 & result_mean < 0.2] <- ""
+result_mean[result_mean < 0 & result_mean < -0.2] <- ""
+
+# Absent
+file4 <- file4[file4$V1 %in% rownames(result_mean),]
+
+```
+
+
+```{r}
+
+result_mean[result_mean != "" & result_mean > 0] <- "AMP"
+result_mean[result_mean != "" & result_mean < 0 ] <- "DEL"
+result_mean[result_mean == 0] <-"" 
+
+
+result_mean <- result_mean[match(rownames(result_mean),file4$V1),]
+
+m <- match(file4$V1, rownames(result_mean))
+result_mean <- result_mean[m, ]
+
+```
+
+```{r}
+
+file5 <- read.csv("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/output_files/209_samples_geneder_info.csv")
+
+file5$sample_name_add <-paste0(file5$sample_id,"_", gsub("021","021_022",gsub("^COTC","" ,file5$Study_code)))
+
+file5 <- file5[match(colnames(result_mean),file5$Sample),]
+colnames(result_mean)[colnames(result_mean) %in% file5$Sample] <- file5$sample_name_add
+
+```
+
+
+```{r}
+
+set.seed(98765)
+annot_file <- file1_split %>%
+  filter(genes %in% file2$V1)%>% 
+  select("genes", "chromosome")%>% unique()
+
+
+cols = brewer.pal(3, "Set1")[c(1, 2)]
+names(cols) = c("AMP", "DEL")
+
+
+annot_file <- annot_file[match(rownames(result_mean),annot_file$genes),]
+
+all(rownames(result_mean) == annot_file$genes)
+# build-in color palette
+Glasbey = glasbey.colors(32)
+
+annot_cols = list(
+  "seqnames" = setNames(Glasbey, unique(annot_file$chromosome))
+)
+
+
+ha = rowAnnotation(chr=annot_file$chromosome,  col = annot_cols, rn = anno_text(annot_file$chromosome, location = 1,rot = 0, just = "right",gp = gpar(fontsize = 12)),show_legend = FALSE)
+#########
+
+annot_file2 <- data.frame("Sample_ID"=colnames(result_mean))
+
+file3$sample_name_add <- as.character(file3$sample_name_add)
+
+merge_data <- merge(annot_file2, file3, by.x = "Sample_ID", by.y = "sample_name_add")
+
+```
+
+
+
+```{r}
+# Age scale
+setDT(merge_data)
+
+merge_data$age_group = 'none'
+merge_data[,age_group:=ifelse(age < 4, "< 4 years", age_group)]
+merge_data[,age_group:=ifelse(age >= 4 & merge_data$age < 8, "4-8 years", age_group)]
+merge_data[,age_group:=ifelse(age == 8, "4-8 years", age_group)]
+merge_data[,age_group:=ifelse(age > 8, "> 8 years", age_group)]
+merge_data$age_group <- factor(merge_data$age_group, levels=c("< 4 years", "4-8 years", "> 8 years"))
+
+# DFI scale
+
+merge_data$DFI_group = 'none'
+merge_data[,DFI_group:=ifelse(`DFI (sx to off study)` < 90, "< 90 days", DFI_group)]
+merge_data[,DFI_group:=ifelse(`DFI (sx to off study)` >= 90 & merge_data$`DFI (sx to off study)` < 180, "90-180 days", DFI_group)]
+merge_data[,DFI_group:=ifelse(`DFI (sx to off study)` == 180, "90-180 days", DFI_group)]
+merge_data[,DFI_group:=ifelse(`DFI (sx to off study)` > 180, "> 180 days", DFI_group)]
+merge_data$DFI_group <- factor(merge_data$DFI_group, levels=c("< 90 days", "90-180 days", "> 180 days"))
+
+# Tumor location
+merge_data$Tumor_group = merge_data$`Tumor Location`
+
+gsub("Right proximal tibia \\(\\**changed from R prox humerus\\)","tibia", merge_data$Tumor_group) ->merge_data$Tumor_group
+merge_data$Tumor_group[grep("humerus",merge_data$Tumor_group, ignore.case = T)] <- "humerus"
+merge_data$Tumor_group[grep("ulna",merge_data$Tumor_group, ignore.case = T)] <- "ulna"
+merge_data$Tumor_group[grep("radius",merge_data$Tumor_group, ignore.case = T)] <- "radius"
+merge_data$Tumor_group[grep("femur",merge_data$Tumor_group, ignore.case = T)] <- "femur"
+merge_data$Tumor_group[grep("tibia",merge_data$Tumor_group, ignore.case = T)] <- "tibia"
+merge_data$Tumor_group[grep("scapula",merge_data$Tumor_group, ignore.case = T)] <- "scapula"
+merge_data$Tumor_group[grep("Right distal fibula",merge_data$Tumor_group, ignore.case = T)] <- "fibula"
+merge_data$Tumor_group <- factor(merge_data$Tumor_group, levels=c("humerus","ulna","radius","femur","tibia","scapula","fibula"))
+
+#ALP 
+merge_data$ALP_group = merge_data$ALP
+merge_data$ALP_group <- ifelse(merge_data$ALP_group == "Normal",0,1)
+
+
+```
+
+
+```{r}
+source("~/Anjali_data/CNV_data/Step_15/notebook/anno_text_fix.R")
+
+anno <- columnAnnotation(
+   ALP=anno_text_fix(setNames(merge_data$ALP_group, merge_data$Sample_ID)[colnames(result_mean)], 
+                       rot=0, gp = gpar(fontsize = 10), just='center', location=unit(0.5, 'npc'), show_name=T,
+                       height=unit(5, 'mm')),
+  Age = setNames(merge_data$age_group, merge_data$Sample_ID)[colnames(result_mean)],
+  Sex = setNames(merge_data$Sex, merge_data$Sample_ID)[colnames(result_mean)],
+  Location = setNames(merge_data$Tumor_group, merge_data$Sample_ID)[colnames(result_mean)],
+  DFI = setNames(merge_data$DFI_group, merge_data$Sample_ID)[colnames(result_mean)],
+  na_col='grey',
+  show_annotation_name = TRUE,
+  annotation_name_side = 'left',
+  annotation_name_rot = 0,
+  gp = gpar(col = "white"),
+  col = list(DFI =c('< 90 days'="#1B1919", 
+                                '90-180 days'='#f0f0f0', 
+                                '> 180 days'="#A20056"),
+             Age=c("< 4 years"="#F2E9E3", "4-8 years"="#D3B9A4", "> 8 years"="#AD8360"),
+              Sex=c('Male'="#3B4992", 'Female'="#8491B4"),
+             Location =c("humerus"='#ffc900',"ulna"="#ffc990","radius"='#ff9500', "femur"='#a0c7f3', "tibia" = '#0067aa',"scapula"='#006199',"fibula"="#00469B")
+                     ))
+
+```
+
+
+```{r}
+           alter_fun = list(
+             background = alter_graphic("rect", width = 0.9, height = 0.9, fill = "#FFFFFF", col = "black"),
+             AMP = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["AMP"]),
+             DEL = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["DEL"])
+           )
+```
+
+
+
+```{r}
+
+n_donors <- ncol(result_mean)
+
+right_anno <- rowAnnotation(N=anno_text_fix(sapply(apply(result_mean, 1, function(x) sum(nchar(x)>0)), 
+                                                   function(x) sprintf("%.0f%% (%.0f)", 100*x/n_donors, x)), 
+                                              rot=0, just='left', location=unit(0, 'npc'), show_name=F,
+                                              height=unit(5, 'mm'), which='row'))
+
+op <- oncoPrint(result_mean, alter_fun=alter_fun, col=cols, row_order = file4$V1,
+                bottom_annotation=anno,
+                show_column_names=T, 
+                left_annotation = ha, 
+                show_heatmap_legend=T, row_names_side='left', show_pct = F, pct_gp = gpar(fontsize = 12),
+                column_gap = unit(2, "mm"), row_gap = unit(5, "mm"), alter_fun_is_vectorized = FALSE)
+
+pdf('/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/plots/pathway_sorted_genes_209_samples.pdf', width=28, height=22)
+ComplexHeatmap::draw(op, merge_legend = TRUE, heatmap_legend_side = "bottom",annotation_legend_side = "bottom")
+dev.off()
+
+```
+
+```{r}
+
+cnv <- t(result_mean)
+cnv[cnv=="AMP"] <- "Amplification"
+cnv[cnv=="DEL"] <- "Deletion"
+cnv <- as.data.frame(cnv)
+cnv$Sample_ID <- rownames(cnv)
+rownames(cnv) <- NULL
+
+
+
+library(purrr)
+df_list <- list(merge_data, cnv)
+merged_df <- reduce(df_list, left_join, by = "Sample_ID")
+
+
+write.csv(merged_df,'/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/output_file/pathway_sorted_genes_209_lowpass.csv')
+```
+
+
+```{r}
+result_mean <- as.data.frame(result_mean)
+result_mean$geneid <- rownames(result_mean)
+
+df<- result_mean %>% pivot_longer(!geneid, names_to = "sample_id", values_to = "CNV")
+
+df <- df[df$CNV !="",]
+
+df <- table(df$geneid, df$CNV)
+
+write.csv(df,'/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/output_file/pathway_sorted_genes_209_lowpass_var_count.csv')
+
+```

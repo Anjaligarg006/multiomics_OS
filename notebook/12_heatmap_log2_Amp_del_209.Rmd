@@ -1,0 +1,223 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r, warning=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(stringr)
+library(colorRamps)
+library(ComplexHeatmap)
+library(RColorBrewer)
+library(colorRamp2)
+library(Polychrome)
+library(data.table)
+library(viridis)
+library(readxl)
+setwd("~/Anjali_data/CNV_data/Step_15/")
+```
+
+
+
+
+```{r}
+#file <- list.files("/home/garga7/Anjali_data/CNV_data/Step_4/with_gender/output2", full.names = T)
+
+#ids <- gsub(".M.call.cns|.F.call.cns","",basename(file))
+
+#file1 <- lapply(1:length(ids), function(x){
+# y <- read.csv(file[grep(ids[x],file)], sep = "\t")
+#y$sample_id <- ids[x]
+#return(y) 
+#})
+
+```
+
+
+```{r}
+
+#file1_all <- do.call(rbind, file1)
+
+#write.csv(file1_all,"/home/garga7/Anjali_data/CNV_data/Step_4/with_gender/output2/comnined_209_out2.csv")
+```
+
+
+```{r}
+# load files
+file1_all <- read.csv("/home/garga7/Anjali_data/CNV_data/Step_4/with_gender/output2/comnined_209_out2.csv")
+
+#https://www.mycancergenome.org/content/disease/osteosarcoma/
+file2 <- read.delim("~/Anjali_data/CNV_data/Step_11/input_files/osteosarcoma_gene.txt", header = F)
+
+
+```
+
+
+```{r}
+# file for gistic.2.0 (https://github.com/sbamin/canine_gistic2)
+df<- data.frame(file1_all$sample_id, gsub("chr","",file1_all$chromosome), file1_all$start, file1_all$end, as.integer((file1_all$end - file1_all$start + 1)/100), file1_all$log2)
+
+write.table(df, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/output_files/209_cnvkit_gistic.csv", col.names = F, quote = F, sep = "\t", row.names = F)
+```
+
+
+```{r}
+# MRE11A 
+# Split the genes in file1$gene into individual gene names
+
+file1_split <- file1_all %>%
+  mutate(genes = str_split(gene, ",")) %>%      
+  unnest(genes)                                 
+
+file1_split$genes <- gsub("\\.\\d+","",file1_split$genes)
+
+# Now, filter rows where gene matches any value in file2$V1
+result <- file1_split %>% as.data.frame()%>%
+  filter(genes %in% file2$V1) %>% 
+  select("sample_id", "log2", "genes")%>% unique()%>%
+  pivot_wider(names_from = "sample_id", values_from = "log2")
+
+
+rownames(result) <- result$genes
+
+# Apply mean to each element in the column some of genes in sapmle have multiple seg value henceforth I took mean of all
+result_mean <- as.data.frame(lapply(result, function(column) {
+  sapply(column, mean)  
+}))
+
+result_mean <- result_mean[-1]
+colnames(result_mean) <- gsub("^X","", colnames(result_mean))
+#colnames(result_mean) <- gsub("_[A-C].cns","", colnames(result_mean))
+
+#https://www.nature.com/articles/s41598-020-57942-7
+result_mean[result_mean >0 & result_mean < 0.2] <- ""
+result_mean[result_mean < 0 & result_mean < -0.2] <- ""
+#result_mean[result_mean >0 & result_mean < 0.4] <- ""
+#result_mean[result_mean < 0 & result_mean < -0.9] <- ""
+
+
+```
+
+
+
+
+
+
+```{r}
+#result_mean[result_mean >0 & result_mean < 0.4] <- ""
+#result_mean[result_mean < 0 & result_mean < -0.9] <- ""
+
+result_mean[result_mean != "" & result_mean > 0] <- "AMP"
+result_mean[result_mean != "" & result_mean < 0 ] <- "DEL"
+result_mean[result_mean == 0] <-"" 
+#≤−0.9 and ≥0.4
+
+```
+
+
+```{r}
+result_numeric <- result_mean
+result_numeric[result_numeric == "AMP"] <- 1
+result_numeric[result_numeric == "DEL"] <- -1
+result_numeric[result_numeric == ""] <- NA
+result_numeric[is.na(result_numeric)] <- 0  
+
+# Perform hierarchical clustering on rows and columns
+col_hclust = hclust(dist(t(result_numeric))) 
+row_hclust = hclust(dist(result_numeric))
+
+```
+
+
+```{r}
+
+set.seed(98765)
+annot_file <- file1_split %>%
+  filter(genes %in% file2$V1)%>% 
+  select("genes", "chromosome")%>% unique()
+
+
+cols = brewer.pal(3, "Set1")[c(1, 2)]
+names(cols) = c("AMP", "DEL")
+
+annot_file <- annot_file[match(rownames(result_mean),annot_file$genes),]
+
+all(rownames(result_mean) == annot_file$genes)
+# build-in color palette
+Glasbey = glasbey.colors(31)
+
+annot_cols = list(
+  "seqnames" = setNames(Glasbey, unique(annot_file$chromosome))
+)
+
+ha = rowAnnotation(chr=annot_file$chromosome,  col = annot_cols, rn = anno_text(annot_file$chromosome, location = 1,rot = 0, just = "right",gp = gpar(fontsize = 12)),show_legend = FALSE)
+#########
+
+```
+
+
+```{r}
+           alter_fun = list(
+             background = alter_graphic("rect", width = 0.9, height = 0.9, fill = "#FFFFFF", col = "black"),
+             AMP = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["AMP"]),
+             DEL = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["DEL"])
+           )
+```
+
+
+
+```{r}
+
+cols = brewer.pal(3, "Set1")[c(1, 2)]
+names(cols) = c("AMP", "DEL")
+
+plt = oncoPrint(result_mean,
+           alter_fun = list(
+             background = alter_graphic("rect", width = 0.9, height = 0.9, fill = "#FFFFFF", col = "black"),
+             AMP = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["AMP"]),
+             DEL = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["DEL"])
+           ), 
+           col = cols,
+           border = "black", 
+           show_column_names = T,
+         # cluster_rows = row_hclust,    
+           #cluster_columns = col_hclust,
+           show_pct = F,
+          pct_gp = gpar(fontsize = 14, face="bold"),
+           row_names_side = "left",
+           top_annotation = NULL,
+           show_row_dend = FALSE,
+          pct_digits = ,
+           show_column_dend = FALSE,
+          left_annotation = ha,
+      #  bottom_annotation  = ha1,
+        alter_fun_is_vectorized = FALSE
+           )
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/plots/209_samples_cvnkit_out2_wdgender_clonal_purity_info.pdf", width = 26,height = 18, bg = "white")
+#pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/plots/209_samples_cvnkit_out1_wdgender_info.pdf", width = 26,height = 18, bg = "white")
+plt
+
+```
+
+
+```{r}
+# count the marker gene data:
+counts <- data.frame(
+  Gene = rownames(result_mean),
+  AMP_Count = apply(result_mean, 1, function(x) sum(x == "AMP", na.rm = TRUE)),
+  AMP_percent = apply(result_mean, 1, function(x) sum(x == "AMP", na.rm = TRUE)/length(x)*100),
+  DEL_Count = apply(result_mean, 1, function(x) sum(x == "DEL", na.rm = TRUE)),
+  DEL_percent = apply(result_mean, 1, function(x) sum(x == "DEL", na.rm = TRUE)/length(x)*100)
+)
+counts1 <- merge(file2, counts, by.x = "V1", by.y = "Gene", all.x = TRUE)
+
+```
+
+
+

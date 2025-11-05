@@ -1,0 +1,89 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(maftools)
+library(dplyr)
+setwd("~/Anjali_data/CNV_data/Step_15/")
+```
+
+
+```{r}
+sample_list <- list.files("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV", recursive = T, full.names = T, pattern = "eff.maf$")
+
+lapply(1:length(sample_list), function(x){
+  gsub(sa)
+  
+})
+```
+
+
+```{r}
+#If include low/modifier variants https://rdrr.io/bioc/maftools/src/R/read_maf_dt.R
+# library(data.table)
+# maf_list = lapply(sample_list, function(x) data.table::fread(x))
+# maf = rbindlist(maf_list)
+# mafObj = read.maf(maf,  vc_nonSyn = c("3'UTR", "5'UTR","Intron" ,"Frame_Shift_Del", "Frame_Shift_Ins", "Splice_Site", "Translation_Start_Site","Nonsense_Mutation", "Nonstop_Mutation", "In_Frame_Del","In_Frame_Ins", "Missense_Mutation","Targeted_Region"))
+
+```
+
+
+```{r}
+merged_maf_samples <- merge_mafs(mafs = sample_list, )
+```
+```{r}
+genes_wdout_ensembl <- merged_maf_samples@gene.summary$Hugo_Symbol[grep("^ENS",merged_maf_samples@gene.summary$Hugo_Symbol, invert =T)]
+
+merged_maf_samples_subset <- subsetMaf(merged_maf_samples, genes = genes_wdout_ensembl)
+
+```
+
+
+```{r}
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/plots/all_samples_summary.pdf", bg = "white")
+plotmafSummary(maf = merged_maf_samples_subset, rmOutlier = TRUE, addStat = 'median', dashboard = TRUE, titvRaw = FALSE, log_scale = T, top = 20)
+```
+
+
+```{r}
+#oncoplot for top 20 mutated genes.
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/plots/all_samples_oncoplot.pdf", bg = "white")
+
+oncoplot(maf = merged_maf_samples_subset, top = 20)
+```
+
+
+
+```{r}
+laml.titv = titv(maf = merged_maf_samples_subset, plot = FALSE, useSyn = TRUE)
+#plot titv summary
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/plots/all_samples_titv.pdf", bg = "white")
+plotTiTv(res = laml.titv)
+```
+
+
+```{r}
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/plots/all_samples_titv.pdf", bg = "white")
+#lollipop plot for  most frequent mutated gene 
+lollipopPlot(maf = merged_maf_samples_subset,gene = 'TP53',showMutationRate = TRUE,showDomainLabel = F,AACol = 'HGVSp')
+lollipopPlot(maf = merged_maf_samples_subset,gene = 'DMD',showMutationRate = TRUE, showDomainLabel = F, AACol = 'HGVSp')
+lollipopPlot(maf = merged_maf_samples_subset,gene = 'SETD2',showMutationRate = TRUE, showDomainLabel = F,, AACol = 'HGVSp')
+```
+
+
+```{r}
+plotVaf(maf = merged_maf_samples_subset, top =20)
+```
+
+```{r}
+#exclusive/co-occurance event analysis on top 10 mutated genes. 
+somaticInteractions(maf = merged_maf_samples_subset, top = 25, pvalue = c(0.05, 0.1))
+```
+
+

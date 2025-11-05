@@ -1,0 +1,206 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+```{r}
+set.seed(1234)
+library(GenomicRanges)
+library(rtracklayer)
+library(Biostrings)
+library(GenomicRanges)
+library(tidyverse)
+library(viridis)
+library("biomaRt")
+```
+
+```{r}
+gtf_file <- "/data/COP_LeBlanc/Anjali_data/Methylation_project/step_4/canFam4_ref/canFam4.ncbiRefSeq.gtf.gz"
+annotations <- import(gtf_file)
+```
+
+
+```{r}
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids <- sprintf("%04d", as.numeric(ids$V1))
+seq_info <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/sequence_report.tsv")
+```
+
+
+```{r}
+file_run <- lapply(1:length(ids), function(x) {
+  
+  # Construct the file path
+  file_path <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",
+                      ids[x],"/",ids[x],"_somatic_filter.txt")
+  
+  # Check if the file is empty based on its size.
+  
+  if (file.info(file_path)$size == 0) {
+    message("File is blank. Skipping: ", file_path)
+    return(NULL)
+  }
+  
+  sv_info <- read.delim(file_path, header = FALSE, sep = ",")
+  
+  if (nrow(sv_info) == 0) {
+    message("File read but no data found. Skipping: ", file_path)
+    return(NULL)
+  }
+  
+  # Process the data
+  df <- merge(sv_info, seq_info, by.x = "V1", by.y = "RefSeq.seq.accession", all.x = TRUE)
+  
+  # Subset and rename columns as needed
+  df <- df[, c(16, 1:4)]
+  colnames(df) <- c("Chromosome", "RefseqID", "Chr position", "Reference allele", "Alternative allele")
+  
+  df$gene <- "gene"
+  
+  # For each row, find overlapping genes
+  genes <- sapply(1:nrow(df), function(y) {
+    mutation <- GRanges(
+      seqnames = df$Chromosome[y],
+      ranges   = IRanges(start = df$`Chr position`[y],
+                         end   = df$`Chr position`[y]),
+      name = "Mutation"
+    )
+    
+    overlaps <- findOverlaps(mutation, annotations)
+    overlapping_genes <- paste0(unique(annotations$gene_name[subjectHits(overlaps)]), collapse = ",")
+    
+    if (is.na(overlapping_genes) || overlapping_genes == "") {
+      overlapping_genes <- ""
+    }
+    
+    return(overlapping_genes)
+  })
+  
+
+  df$gene <- genes
+  
+ 
+  df <- data.frame(lapply(df, as.character), stringsAsFactors = FALSE)
+  
+  
+  file_save <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/", ids[x],"/",ids[x],"_somatic_filter_ed.txt")
+  
+  write.csv(df, file_save, row.names = FALSE)
+  
+  return(file_save)
+})
+```
+
+
+```{r}
+
+file_path <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output", recursive = T, full.names = T, pattern = "somatic_filter_ed.txt$")
+ file_path <- file_path[grep ("canine_cellline", file_path, invert = T)]
+ 
+file_run <- lapply(1:length(file_path), function(x) {
+  file <- read.csv(file_path[x])
+  file$sample_id <- substr(basename(file_path[x]),1,4)
+  return(file)
+  })
+
+df <- do.call("rbind", file_run)
+
+write.csv(df,"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/output_files/delly_count.csv")
+```
+
+
+```{r}
+gene_count <- read.csv("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/output_files/delly_count.csv")
+
+file1_split <- gene_count %>%
+  mutate(gene = str_split(gene, ",")) %>%      
+  unnest(gene)  
+file1_split <- file1_split[file1_split$gene != "",]
+
+#file1_split <- file1_split[,c(6,7,8)] %>%unique() 
+#%>% count(gene) %>% View()
+#%>% order(decreasing = TRUE)
+
+write.csv(file1_split[-1],"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/output_files/delly_count2.csv")
+```
+
+
+
+```{r}
+df1 <- df %>% dplyr::select(c(5,7)) %>% group_by(sample_id) %>% dplyr::count(Alternative.allele)
+df2 <- df %>% dplyr::select(c(1,5)) %>% group_by(Chromosome) %>% dplyr::count(Alternative.allele)
+
+
+#colours = c( "#A54657",  "#582630", "#F7EE7F", "#4DAA57","#F1A66A","#F26157", "#F9ECCC", "#679289", "#33658A",
+#"#F6AE2D","#86BBD8")
+colours = c("#33658A", "#86BBD8","#A54657",  "#582630")
+
+p1 = ggplot(df1, aes(x = sample_id, fill = Alternative.allele, y = n)) + 
+    geom_bar(stat = "identity") + scale_fill_manual(values = colours[1:4])+
+    theme(axis.text.x = element_text(angle = 90, size = 14, colour = "black", vjust = 0.5, hjust = 1, face= "bold"), 
+    axis.title.y = element_text(size = 16, face = "bold"), legend.title = element_text(size = 16, face = "bold"), 
+    legend.text = element_text(size = 12, face = "bold", colour = "black"), 
+    axis.text.y = element_text(colour = "black", size = 12, face = "bold")) + 
+    scale_y_continuous(expand = c(0,0)) + 
+    labs(x = "", y = "Total SV", fill = "SV type") + 
+    scale_fill_manual(values = colours)
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/plots/barplot_sample_ATL.pdf", width = 10, height = 10)
+p1
+
+p2 = ggplot(df2, aes(x = Chromosome, fill = Alternative.allele, y = n)) + 
+    geom_bar(stat = "identity") + scale_fill_manual(values = colours[1:4])+
+    theme(axis.text.x = element_text(angle = 90, size = 14, colour = "black", vjust = 0.5, hjust = 1, face= "bold"), 
+    axis.title.y = element_text(size = 16, face = "bold"), legend.title = element_text(size = 16, face = "bold"), 
+    legend.text = element_text(size = 12, face = "bold", colour = "black"), 
+    axis.text.y = element_text(colour = "black", size = 12, face = "bold")) + 
+    scale_y_continuous(expand = c(0,0)) + 
+    labs(x = "", y = "Total SV", fill = "SV type") + 
+    scale_fill_manual(values = colours)
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/plots/barplot_Chromosome_ATL.pdf", width = 10, height = 10)
+p2
+
+```
+
+
+
+```{r}
+
+library(tidyverse)
+library(hrbrthemes)
+library(viridis)
+
+
+# Plot
+p3 <- df1 %>%
+  ggplot( aes(x=Alternative.allele, y=n)) +
+   stat_boxplot(geom = "errorbar",
+               width = 0.15) + 
+    geom_boxplot() +
+  #  scale_fill_manual(values = colours[1:4])+
+  geom_jitter(color="black", size=0.4, alpha=0.9) +
+    theme_classic() +
+    theme(
+      legend.position="none",
+      plot.title = element_text(size=11)
+    ) +
+    xlab("SV types")+
+  ylab("Total number")+
+   theme(
+     axis.text.x = element_text(angle = 0, size = 14, colour = "black", face= "bold"), 
+    axis.title.y = element_text(size = 16, face = "bold"), legend.title = element_text(size = 16, face = "bold"), 
+    legend.text = element_text(size = 12, face = "bold", colour = "black"), 
+    axis.text.y = element_text(colour = "black", size = 12, face = "bold"),
+    axis.title.x = element_text(size = 16, face = "bold")
+    ) + coord_flip()
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/plots/barplot_total_ATL.pdf", width = 5, height = 5)
+p3
+
+```
+
+
+```{r}
+
+```
+

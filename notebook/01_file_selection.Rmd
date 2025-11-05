@@ -1,0 +1,27 @@
+# Jai Babe Di
+# Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+sample_54 <- read.csv("~/Anjali_data/mRNA_seq/Step1/input_file/paul_54_samples_ed.txt", header = F)
+```
+
+```{r}
+
+file2 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2_canFam4", pattern = paste(unlist(sample_54),collapse = "|"), full.names =T, all.files = T )
+
+file2 <- file2[grep("met|Met", file2, invert = T)]
+
+substr(gsub("Sample_([[:digit:]]+)_","",file2[grep("Met|met",file2,invert = T)]),1,4) %>% length()
+
+# normal samples are not present :10 samples
+# 0207, 0212, 0809, 0620, 0621, 0811, 0814, 0817, 1012, 2312
+
+writeLines(paste("mv", file2, "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2_canFam4/54_samples/"),"/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/sortcut1.txt" )
+```
+
+
+

@@ -1,0 +1,29 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(BSgenome.Cfamiliaris.CanFam4)
+library(ggbio)
+```
+```{r}
+df1 <- GRanges(seqinfo(BSgenome.Cfamiliaris.CanFam4))
+df1 <- df1[seqnames(df1) == paste0("chr",c(1:38,"X"))]
+current_seqlevels <- as.character(seqnames(df1))
+
+# Keep only those chromosome names in the seqinfo
+df1 <- keepSeqlevels(df1, current_seqlevels)
+
+```
+
+```{r,fig.width=6, fig.height=6}
+#autoplot(df1, layout = "circle", fill = "gray70")
+p <- ggbio() + circle(df1, geom = "ideo", fill = "gray70") +
+circle(df1, geom = "scale", size = 2) +
+circle(df1, geom = "text", aes(label = seqnames), vjust = 0, size = 3)
+p
+```
+

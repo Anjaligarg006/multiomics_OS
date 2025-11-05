@@ -1,0 +1,172 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(readxl)
+library(base)
+library(dplyr)
+library(survival)
+library(survminer)
+library(stringr)
+```
+
+```{r, warning=FALSE}
+
+file1 <- read_excel("~/Anjali_data/CNV_data/Step_13/input_files/COTC021, 026 and 030 Demographics and NAS 11-20-24.xlsx", sheet = 1) # 021 & 022
+###########3
+df1 = data.frame(
+ALP = ifelse(file1$ALP =="Normal",0,1),
+age = file1$age,
+weight = file1$weight,
+sex = file1$Sex,
+Sample_id = file1$`Patient ID...25`,
+DFI = file1$`DFI (sx to off study)`,
+DFI_censor = file1$DFI_censor,
+Surv = file1$`Survival (days from sx)`,
+Surv_censor = file1$Surv_censor,
+TME_subtype = file1$`TME Subtype`)
+
+df1$Sample_id <- gsub("^0","", (df1$Sample_id))
+```
+
+
+```{r}
+
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids$cluster <- "Without TP53 mutation"
+
+tp53_genes_sample <- data.frame(Sample_id =c("0201","0202","0209","0215","0227","0305","0308","0309","0310","0312","0327","0407","0409","0602","0615","0616","0633","0718","0725","0802","0806","1015","1022","1103","1410","1412","1712","1805","2202","2303")) # TP53 germline variation
+
+#=c("0615","0312","1703","1412","1410","0512","0627","1712","1107","0327","0203","1805","0227","0310","0706","0718","0602")) # tp53 loss CN 
+ #=c("201","611","613","304","708","2202","616","202","723","904","215","409","806"))
+tp53_genes_sample$Sample_id <- gsub("^0","", (tp53_genes_sample$Sample_id))
+
+ids$cluster <- ifelse(ids$V1 %in% tp53_genes_sample$Sample_id, "TP53-mut", "TP53-wt")
+
+```
+
+
+```{r}
+
+merged_data <- merge(ids, df1, by.x = "V1", by.y = "Sample_id", all.x = TRUE)
+
+```
+
+
+```{r}
+#first and third qunatile
+#merged_data<- merged_data[merged_data$DFI <=60 | merged_data$DFI >=408.5,]
+```
+
+
+
+```{r}
+
+# Fit survival data using the Kaplan-Meier method
+surv_object1 <- Surv(time = as.numeric(merged_data$DFI), 
+                      event = as.numeric(merged_data$DFI_censor)
+                    )
+surv_object2 <- Surv(time = as.numeric(merged_data$Surv),
+                    event = as.numeric(merged_data$Surv_censor)
+                    )
+
+
+# Examine prdictive value of residual disease status
+fit1 <- survfit(surv_object1 ~ cluster, data = merged_data)
+
+p1 <- ggsurvplot(fit1, data = merged_data,
+                  legend.title = "",
+                 title = "",
+                 legend = "bottom",
+                  conf.int = T,
+                  pval = TRUE,
+                  risk.table = F,
+                  tables.height = 0.2,
+                  tables.theme = theme_cleantable(),
+                 surv.median.line = "hv", # Specify median survival
+                  risk.table.y.text = FALSE,
+                 pval.coord = c(0, 0.03),
+                 palette = c("#00468B","#AD002A"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("DFI (sx to off study)")
+
+#pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/TP53_survival_dfiplot.pdf", height = 5, width = 6, bg = "white")
+#pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/TP53_loss_CNV_survival_dfiplot.pdf", height = 4, width = 5, bg = "white")
+p1
+
+dev.off()
+
+# Examine prdictive value of residual disease status
+fit2 <- survfit(surv_object2 ~ cluster, data = merged_data)
+
+p2 <- ggsurvplot(fit2, data = merged_data,
+                  legend.title = "",
+                 legend = "bottom",
+                  conf.int = T,
+                  pval = TRUE,
+                  risk.table = F,
+                  tables.height = 0.2,
+                  surv.median.line = "hv", # Specify median survival
+                  tables.theme = theme_cleantable(),
+                  risk.table.y.text = FALSE,
+                 pval.coord = c(0, 0.03),
+                 palette = c("#00468B","#AD002A"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("Survival (days from sx)")
+
+
+
+#pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/TP53_survival_survplot.pdf", height = 5, width = 6, bg = "white")
+#pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/TP53_loss_CNV_survival_survplot.pdf", height = 4, width = 5, bg = "white")
+p2
+
+dev.off()
+```
+
+
+
+```{r}
+df <- data.frame(Age = scale(as.numeric(merged_data$age)),
+Gender = relevel(as.factor(merged_data$sex), ref = "Male"),
+cluster = as.factor(merged_data$cluster),
+DFI = as.numeric(merged_data$DFI),
+DFI_censor =  as.numeric(merged_data$DFI_censor),
+Weight = scale(as.numeric(merged_data$weight)),
+ALP = as.numeric(merged_data$ALP)
+)
+
+fit.coxph <- coxph(Surv(DFI, DFI_censor) ~ cluster+ALP + Age +Gender + Weight, data = df)
+
+p4 <-ggforest(fit.coxph, data = df,fontsize = 0.7, noDigits = 2) + theme(text = element_text(size = 15))
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/TP53_harard_ratio.pdf", height = 6, width = 8, bg = "white")
+p4
+```
+
+
+```{r}
+
+# TME subtype
+
+ p5 <- table(merged_data$cluster, merged_data$TME_subtype) %>%  as.data.frame() %>%  group_by(Var1) %>% mutate(frac = Freq / sum(Freq)) %>% ungroup() %>% ggplot(aes(x = Var2, y = Var1, fill = frac))+  geom_tile() +
+            scale_fill_distiller(palette = "Reds", direction = 1) +
+            labs(title = "") +
+            coord_fixed() +
+            geom_tile(color = "black", lwd = 1) +
+            theme(text = element_text(size = 18, face = "bold")) +
+            xlab("TME states") +
+            ylab("Clusters")+ggtitle("")+
+            theme(axis.text.x = element_text(hjust = 0.5, vjust = 0.5))+coord_flip()
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/deep55_TEM_TP53_plot.pdf", height = 4,width = 5)
+p5
+
+dev.off()
+```
+s
+
+

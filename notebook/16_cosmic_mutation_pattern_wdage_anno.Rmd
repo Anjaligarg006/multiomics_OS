@@ -1,0 +1,172 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+library(ComplexHeatmap)
+library(dplyr)
+library(readxl)
+library(data.table)
+library("ggsci")
+library(ggplot2) # Load ggplot2 for ggplot() function
+library(magrittr)
+library(tidyr)
+library(ggpubr)
+
+```
+
+
+```{r}
+
+nmf_res_wdoutbayes <- readRDS("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/output_files/nmf_res_sig.rds")
+
+
+  contribution <- nmf_res_wdoutbayes$contribution 
+
+  contribution <- t(contribution)
+  # relative contribution
+#contribution_norm <- contribution / rowSums(contribution)
+#contribution_norm <- t(contribution_norm)
+contribution_norm <- t(contribution)
+
+rownames(contribution_norm)<- c("COSMIC-9","COSMIC-40","COSMIC-8","COSMIC-17b","COSMIC-1")
+```
+
+
+```{r}
+# Clinical data info
+file1 <- read_excel("~/Anjali_data/CNV_data/Step_15/Input_files/COTC021, 026 and 030 Demographics and NAS 11-26-24.xlsx", sheet = "COTC021 22")
+file1<- data.frame("Sample_id"=file1$`Patient ID...28`,"age" = file1$age)
+file1 <- file1[!is.na(file1$Sample_id),]
+# Select 55 samples
+file1 <- file1[file1$Sample_id %in% contribution$sample_id,] 
+
+setDT(file1)
+
+file1$age_group = 'none'
+file1[,age_group:=ifelse(age < 4, "< 4 years", age_group)]
+file1[,age_group:=ifelse(age >= 4 & file1$age < 8, "4-8 years", age_group)]
+file1[,age_group:=ifelse(age == 8, "4-8 years", age_group)]
+file1[,age_group:=ifelse(age > 8, "> 8 years", age_group)]
+file1$age_group <- factor(file1$age_group, levels=c("< 4 years", "4-8 years", "> 8 years"))
+
+
+anno <- columnAnnotation(
+    Age = setNames(file1$age_group, file1$Sample_id)[colnames(contribution_norm)],
+  na_col='grey',
+  show_annotation_name = TRUE,
+  annotation_name_side = 'left',
+  annotation_name_rot = 0,
+  gp = gpar(col = "white"),
+  col = list(Age=c("< 4 years"="#F2E9E3", "4-8 years"="#D3B9A4", "> 8 years"="#AD8360")))
+
+
+```
+
+
+```{r}
+library(circlize)
+#col_fun = colorRamp2(c(0, 0.5, 1), c("green", "white", "red"))
+    col_fun = colorRampPalette(c("navy", "white", "firebrick3"))(50)
+
+#p<- ComplexHeatmap::pheatmap(Va, bottom_annotation = anno, show_row_dend = F, show_column_dend = F)
+p1<- ComplexHeatmap::pheatmap(scale(contribution_norm), bottom_annotation = anno, cluster_rows = T)
+
+
+#pdf('~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/cosmic_signature_withage2.pdf', width = 12, height =3 )
+p1
+
+```
+
+
+```{r}
+# cosmic-1 and age correlation
+
+nmf_res_wdoutbayes <- readRDS("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/output_files/nmf_res_sig.rds")
+contribution <- nmf_res_wdoutbayes$contribution 
+
+rownames(contribution)<- c("COSMIC-9","COSMIC-40","COSMIC-8","COSMIC-17b","COSMIC-1")
+contribution <- t(contribution)
+contribution <- as.data.frame(contribution)
+contribution$sample_id <- rownames(contribution)
+rownames(contribution) <- NULL
+
+
+merge_data <- merge(file1, contribution, by.x="Sample_id", by.y ="sample_id", all = T)
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/cosmic_sig_CV_plots.pdf", width = 6, height = 4, bg = "white")
+
+lapply(c("COSMIC-9","COSMIC-40","COSMIC-8","COSMIC-17b","COSMIC-1"), function(x){
+
+r <- round(cor(merge_data[[x]], merge_data$age), 2)
+p <- cor.test(merge_data[[x]], merge_data$age)$p.value
+
+  ggplot(merge_data, aes(y=merge_data[[x]], x=age)) + 
+  geom_point() + 
+  geom_smooth(method="lm", col="black") + 
+  annotate("text", y=max(merge_data[[x]])+0.01, x=mean(merge_data$age), label=paste0("r = ", r), hjust=0) +
+  annotate("text", y=max(merge_data[[x]])+0.01, x=mean(merge_data$age)+3, label=paste0("p = ", round(p,3), hjust=0)) +
+  theme_classic() +ggtitle(x)+ylab("Relative contribution")+xlab("Age")
+
+})
+
+
+```
+
+```{r}
+
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids$cluster <- "Without myc mutation"
+
+myc_genes_sample <- data.frame(Sample_id =c(
+"201","633","1016","312","725","1006","704","1703","613","1412","708","1410","1015","209","616","512","627","2310","215","722","640","327","203","1805","227","1103","310","706","1022", "602","718"))
+
+#802,904,723(with negative log2 ratio)
+
+myc_genes_sample$Sample_id <- gsub("^0","", (myc_genes_sample$Sample_id))
+
+ids$cluster <- ifelse(ids$V1 %in% myc_genes_sample$Sample_id, "With MYC Amp", "Without MYC Amp")
+
+
+contribution$sample_id <- gsub("^0","", contribution$sample_id)
+
+merge_data2 <- merge(contribution, ids, by.x="sample_id", by.y ="V1", all = T)
+
+merge_data2_long <- merge_data2 %>% pivot_longer(cols =starts_with("COSMIC"),values_to = "relative_contribution", names_to = "signature")
+merge_data2_long$signature <- factor(merge_data2_long$signature, levels = c("COSMIC-1","COSMIC-8" ,"COSMIC-9" ,"COSMIC-17b","COSMIC-40"))
+
+
+# Create boxplots with p-values
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/plots/cosmic_sig_comm_barplots_plots.pdf", width = 4, height = 4, bg = "white")
+
+lapply(c("COSMIC-9","COSMIC-40","COSMIC-8","COSMIC-17b","COSMIC-1"), function(x){
+  
+  p <- merge_data2_long %>% filter(signature %in% x) %>% ggplot(aes(x = cluster, y = relative_contribution, fill = cluster)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.7) + 
+  geom_jitter(width = 0.2, size = 0.5, alpha = 0.6) + 
+  #facet_grid(~ signature, scales = "free_y") +
+  labs(title = x,
+       x = "", 
+       y = "Relative contribution") +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("With MYC Amp" = "#165459", "Without MYC Amp" = "#CA6510")) +
+ stat_compare_means(aes(label = format(p.format, scientific = TRUE)), method = "wilcox.test",label = "p.format", 
+    label.sep = " = ")+
+  theme_minimal()+
+   theme(
+axis.title.x = element_text(color="black", size=14, face="bold"),
+axis.title.y = element_text(color="black", size=14, face="bold"),
+#axis.text.x = element_text(color="black", size=12, face="bold", angle = 45, vjust = 0.5, hjust = 0.5),
+axis.text.x = element_blank(),
+axis.text.y = element_text(color="black", size=12, face="bold"),
+axis.line = element_line(colour = "black",size = 1, linetype = "solid"), legend.position="bottom")
+  })
+
+
+```
+

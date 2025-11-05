@@ -1,0 +1,248 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(dplyr)
+library(readxl)
+```
+
+```{r}
+
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids <- sprintf("%04d", as.numeric(ids$V1))
+sample_dirs <- list.dirs("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2")
+sample_dirs<- sample_dirs[grep("extra", sample_dirs, invert =T)]
+
+sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2", recursive = T, full.names = T, pattern = "bam$")
+
+sample_list<- sample_list[grep("extra", sample_list, invert =T)]
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+```
+
+```{r}
+
+create_dir <- lapply(1:length(ids), function(x){
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x]))
+})
+
+file_run <- lapply(1:length(ids), function(x){
+cmd1 <- paste0("gatk CollectReadCounts -I ",  sample_list[grepl(ids[x], sample_list)][1], " -L /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_concat.vcf.gz --interval-merging-rule OVERLAPPING_ONLY",
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/",ids[x],"_normalcounts.hdf5"))
+cmd2 <- paste0("gatk CollectReadCounts -I ",  sample_list[grepl(ids[x], sample_list)][2], " -L /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_concat.vcf.gz --interval-merging-rule OVERLAPPING_ONLY",
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/",ids[x],"_tumorcounts.hdf5"))
+return(c(cmd1, cmd2))
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run1.sh")
+```
+
+
+
+```{r}
+file <- read_excel("~/Anjali_data/CNV_data/Step_15/Input_files/COTC021, 026 and 030 Demographics and NAS 11-26-24.xlsx", sheet = "COTC021 22")
+
+file <- file[file$`Patient ID...28` %in% ids,]
+```
+
+```{r}
+# pon for male 
+
+male_sample_id <- file$`Patient ID...28`[file$Sex == "Male"]
+
+male_sample_list <- lapply(1:length(male_sample_id), function(x){
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",male_sample_id[x],"/",male_sample_id[x],"_normalcounts.hdf5", collapse = " ")
+})
+
+
+cmd1 <- paste0("gatk --java-options \"-Xmx6500m\" CreateReadCountPanelOfNormals", paste0(" -I ",unlist(male_sample_list), collapse = " "), " --minimum-interval-median-percentile 5.0 ",paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/male_pon_normal.hdf5"))
+
+
+writeLines(cmd1, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run2.sh")
+
+```
+
+```{r}
+# pon for Female 
+
+Female_sample_id <- file$`Patient ID...28`[file$Sex == "Female"]
+
+Female_sample_list <- lapply(1:length(Female_sample_id), function(x){
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",Female_sample_id[x],"/",Female_sample_id[x],"_normalcounts.hdf5", collapse = " ")
+})
+
+
+cmd2 <- paste0("gatk --java-options \"-Xmx6500m\" CreateReadCountPanelOfNormals", paste0(" -I ",unlist(Female_sample_list), collapse = " "), " --minimum-interval-median-percentile 5.0 ",paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/Female_pon_normal.hdf5"))
+
+
+writeLines(cmd2, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run3.sh")
+```
+
+```{r}
+# Denoised female tumor read count
+Female_sample_id <- file$`Patient ID...28`[file$Sex == "Female"]
+
+Female_T_sample_list <- lapply(1:length(Female_sample_id), function(x){
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",Female_sample_id[x],"/",Female_sample_id[x],"_tumorcounts.hdf5", collapse = " ")
+})
+
+file_run <- lapply(1:length(Female_T_sample_list), function(x){
+cmd1 <- paste0("gatk --java-options \"-Xmx12g\" DenoiseReadCounts -I ",  Female_T_sample_list[grepl(Female_T_sample_list[x], Female_T_sample_list)][1], " --count-panel-of-normals /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/Female_pon_normal.hdf5 ",
+paste0(" --standardized-copy-ratios  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",Female_sample_id[x],"/",Female_sample_id[x],"_F_tumor_clean.standardizedCR.tsv"),
+paste0(" --denoised-copy-ratios /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",Female_sample_id[x],"/",Female_sample_id[x],"_F_tumor_clean.denoisedCR.tsv"))
+return(cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run4.sh")
+```
+
+```{r}
+# Denoised male tumor read count
+male_sample_id <- file$`Patient ID...28`[file$Sex == "Male"]
+
+male_T_sample_list <- lapply(1:length(male_sample_id), function(x){
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",male_sample_id[x],"/",male_sample_id[x],"_tumorcounts.hdf5", collapse = " ")
+})
+
+file_run <- lapply(1:length(male_T_sample_list), function(x){
+cmd1 <- paste0("gatk --java-options \"-Xmx12g\" DenoiseReadCounts -I ",  male_T_sample_list[grepl(male_T_sample_list[x], male_T_sample_list)][1], " --count-panel-of-normals /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/male_pon_normal.hdf5 ",
+paste0(" --standardized-copy-ratios  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",male_sample_id[x],"/",male_sample_id[x],"_M_tumor_clean.standardizedCR.tsv"),
+paste0(" --denoised-copy-ratios /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",male_sample_id[x],"/",male_sample_id[x],"_M_tumor_clean.denoisedCR.tsv"))
+return(cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run5.sh")
+```
+
+
+```{r}
+
+
+# plot denoised male copy number
+male_sample_id <- file$`Patient ID...28`[file$Sex == "Male"]
+
+male_T_sample_list <- lapply(1:length(male_sample_id), function(x){
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",male_sample_id[x],"/",male_sample_id[x],"_tumorcounts.hdf5", collapse = " ")
+})
+
+file_run <- lapply(1:length(male_T_sample_list), function(x){
+cmd1 <- paste0("gatk PlotDenoisedCopyRatios", paste0(" --standardized-copy-ratios  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",male_sample_id[x],"/",male_sample_id[x],"_M_tumor_clean.standardizedCR.tsv"),
+paste0(" --denoised-copy-ratios /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",male_sample_id[x],"/",male_sample_id[x],"_M_tumor_clean.denoisedCR.tsv"), " --sequence-dictionary /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.dict --minimum-contig-length 24803098 --output ", 
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",male_sample_id[x],"/",male_sample_id[x],"_M_plots/"),
+paste0(" --output-prefix ",male_sample_id[x],"_M_tumor_clean")
+)
+return(cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run6.sh")
+```
+
+```{r}
+
+# plot denoised female copy number
+Female_sample_id <- file$`Patient ID...28`[file$Sex == "Female"]
+
+Female_T_sample_list <- lapply(1:length(Female_sample_id), function(x){
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",Female_sample_id[x],"/",Female_sample_id[x],"_tumorcounts.hdf5", collapse = " ")
+})
+
+file_run <- lapply(1:length(Female_T_sample_list), function(x){
+cmd1 <- paste0("gatk PlotDenoisedCopyRatios", paste0(" --standardized-copy-ratios  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",Female_sample_id[x],"/",Female_sample_id[x],"_F_tumor_clean.standardizedCR.tsv"),
+paste0(" --denoised-copy-ratios /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",Female_sample_id[x],"/",Female_sample_id[x],"_F_tumor_clean.denoisedCR.tsv"), " --sequence-dictionary /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.dict --minimum-contig-length 24803098 --output ", 
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",Female_sample_id[x],"/",Female_sample_id[x],"_F_plots/"),
+paste0(" --output-prefix ",Female_sample_id[x],"_F_tumor_clean")
+)
+return(cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run7.sh")
+```
+
+```{r}
+# count ref and alt alleles
+create_dir <- lapply(1:length(ids), function(x){
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/alleliccount"))
+})
+
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0("gatk --java-options \"-Xmx40g\" CollectAllelicCounts -L ",
+paste0(" /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_concat.vcf.gz"), " -I ",
+sample_list[grepl(ids[x], sample_list)][1], " -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa ", 
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/",ids[x],"_normal_clean.allelicCounts.tsv"))
+
+cmd2 <- paste0("gatk --java-options \"-Xmx40g\" CollectAllelicCounts -L ",
+paste0(" /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_concat.vcf.gz"), " -I ",
+sample_list[grepl(ids[x], sample_list)][2], " -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa ", 
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/",ids[x],"_tumor_clean.allelicCounts.tsv"))
+
+
+return(c(cmd1, cmd2))
+})
+
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run8.sh")
+
+```
+
+```{r}
+# make modelsegment run file
+
+denoise_sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2", recursive = T, full.names = T, pattern = "denoisedCR.tsv")
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0(paste0("gatk --java-options \"-Xmx60g\" ModelSegments --denoised-copy-ratios "),
+denoise_sample_list[grep(ids[x],denoise_sample_list)],
+paste0(" --allelic-counts  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/",ids[x],"_tumor_clean.allelicCounts.tsv"),
+paste0(" --normal-allelic-counts  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/",ids[x],"_normal_clean.allelicCounts.tsv"), 
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/Modelseg", " --output-prefix ", ids[x]))
+
+return (cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run9.sh")
+
+
+```
+
+
+```{r}
+# make CallCopyRatioSegments run file
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0(paste0("gatk CallCopyRatioSegments --input "),paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/Modelseg/", ids[x],".cr.seg"),
+paste0(" --output /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/Modelseg/", ids[x],".clean.called.seg"))
+
+return (cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run10.sh")
+
+```
+
+```{r}
+# plotmodelsegment
+
+denoise_sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2", recursive = T, full.names = T, pattern = "clean.denoisedCR.tsv")
+
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0(paste0("gatk PlotModeledSegments --denoised-copy-ratios "),
+denoise_sample_list[grep(ids[x],denoise_sample_list)], paste0(" --allelic-counts /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/Modelseg/", ids[x],".hets.tsv "),paste0(" --segments /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/Modelseg/", ids[x],".modelFinal.seg"), paste0(" --sequence-dictionary /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.dict"),paste0(" --minimum-contig-length 24803098 --output "), 
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/",ids[x],"/Modelseg/plots_modelseg"), " --output-prefix ", ids[x])
+
+return (cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run11.sh")
+
+
+```
+

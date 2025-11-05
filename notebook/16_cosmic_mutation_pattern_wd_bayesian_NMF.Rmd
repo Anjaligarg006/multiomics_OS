@@ -1,0 +1,80 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+
+
+```{r}
+
+library(MutationalPatterns)
+ref_genome <- "BSgenome.Cfamiliaris.CanFam4"
+library(ref_genome, character.only = TRUE)
+library("gridExtra")
+library("NMF")
+library(ggplot2)
+library(dplyr)
+library("ggsci")
+library("gridExtra")
+```
+
+
+#Load SNVs data
+```{r}
+
+vcf_files <- dir("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV",full.names = T, recursive = T, all.files =T, pattern = ".eff.vep.vcf$")
+vcf_files <- vcf_files[grep("isec_data", vcf_files, ignore.case = T, invert = T)]
+
+sample_names <- gsub("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/|/0000.eff.vep.vcf","",vcf_files)
+
+
+grl <- read_vcfs_as_granges(vcf_files, sample_names, ref_genome)
+
+```
+
+
+
+
+```{r}
+#96 mutational profile 
+mut_mat <- mut_matrix(vcf_list = grl, ref_genome = ref_genome)
+head(mut_mat)
+
+```
+
+
+```{r}
+#BiocManager::install("ccfindR")
+library("ccfindR")
+sc <- scNMFSet(count = mut_mat)
+set.seed(4)
+estimate_bayes <- vb_factorize(sc, ranks = 1:3, nrun = 1, 
+                               progress.bar = FALSE, verbose = 0)
+plot(estimate_bayes)
+
+nmf_res_bayes <- extract_signatures(mut_mat, rank = 5, nrun = 10, 
+                                    nmf_type = "variational_bayes")
+```
+
+
+```{r}
+colnames(nmf_res_bayes$signatures) <- paste0("Signature",c(1:5))
+rownames(nmf_res_bayes$contribution) <- paste0("Signature",c(1:5))
+```
+
+
+```{r}
+signatures = get_known_signatures()
+
+nmf_res <- rename_nmf_signatures(nmf_res_bayes, signatures, cutoff = 0.85)
+colnames(nmf_res$signatures)
+
+saveRDS(nmf_res, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutation_sig/step_1/output_files/nmf_res_sig_wdbayesian.rds")
+
+```
+
+
+

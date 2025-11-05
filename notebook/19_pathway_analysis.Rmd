@@ -1,0 +1,107 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(readxl)
+library(dplyr)
+library(purrr)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(stringr)
+library(colorRamps)
+library(ComplexHeatmap)
+library(RColorBrewer)
+library(colorRamp2)
+library(Polychrome)
+library(data.table)
+library(viridis)
+```
+
+
+```{r}
+
+file1 <- read.delim("~/Anjali_data/CNV_data/Step_11/input_files/osteosarcoma_gene.txt", header = F)
+
+  
+multiplesheets <- function(fname) {
+ 
+  # getting info about all excel sheets
+  sheets <- readxl::excel_sheets(fname)
+  tibble <- lapply(sheets, function(x) readxl::read_excel(fname, sheet = x))
+  data_frame <- lapply(tibble, as.data.frame)
+  
+  # assigning names to data frames
+  names(data_frame) <- sheets
+  
+  # print data frame
+  return(data_frame)
+}
+
+
+file2 <- multiplesheets("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/pathways/NIHMS957693-supplement-7(1).xlsx")
+
+combined_df_purrr <- map_dfr(file2[1:10], ~.x, .id = "Source_List")
+
+```
+
+
+```{r}
+merge_data <- merge(file1, combined_df_purrr, by.x="V1", by.y = "Gene", all.x = TRUE)
+
+write.csv(merge_data,"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/pathways/pathway_mapped_genes.csv")
+```
+
+
+```{r}
+
+
+file3 <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/input_file/gatk_cnv_annoated_seg2.csv", header = T, sep = ",")
+
+file3_split <- file3 %>%
+  mutate(gene = str_split(gene_name, ";")) %>%      
+  unnest(gene)                                 
+
+
+# Now, filter rows where gene matches any value in file2$V1
+result <- file3_split %>%
+  dplyr::filter(gene %in% "RB1") %>% 
+                #file1$V1
+  dplyr::select("sample_id", "calls", "gene")%>% unique() %>%
+  pivot_wider(names_from = "sample_id", values_from = "calls")
+rownames(result) <- result$gene
+
+# Apply mean to each element in the column some of genes in sapmle have multiple seg value henceforth I took mean of all
+result_mean <- as.data.frame(lapply(result, function(column) {
+  sapply(column, mean)  
+}))
+
+result_mean <- result_mean[-1]
+colnames(result_mean) <- gsub("^X","", colnames(result_mean))
+
+#https://www.nature.com/articles/s41598-020-57942-7
+result_mean[result_mean >0 & result_mean < 0.2] <- "0"
+result_mean[result_mean < 0 & result_mean < -0.2] <- "0"
+
+result_mean[result_mean != "" & result_mean > 0] <- "1"
+result_mean[result_mean != "" & result_mean < 0 ] <- "1"
+result_mean[result_mean == 0] <-""
+
+
+result_mean <- result_mean %>%
+  mutate_if(is.character, as.numeric)
+
+result_mean$counts <- rowSums(result_mean, na.rm = TRUE)
+result_mean$per <- (result_mean$counts/55) *100
+
+result_mean_ed <- data.frame("genes" = rownames(result_mean), "Total" = result_mean$counts, "Percentage" = result_mean$per)
+
+merge_data2 <- merge(merge_data, result_mean_ed, by.x="V1", by.y = "genes", all.x = TRUE)
+
+write.csv(merge_data2,"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/pathways/sample_counts_genes.csv")
+```
+

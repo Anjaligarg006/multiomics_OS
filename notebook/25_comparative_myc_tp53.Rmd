@@ -1,0 +1,170 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids$cluster <- "Without myc mutation"
+
+myc_genes_sample <- data.frame(Sample_id =c(
+"201","633","1016","312","725","1006","704","1703","613","1412","708","1410","1015","209","616","512","627","2310","215","722","640","327","203","1805","227","1103","310","706","1022", "602","718"))
+
+myc_genes_sample$Sample_id <- gsub("^0","", (myc_genes_sample$Sample_id))
+
+ids$myc_cluster <- ifelse(ids$V1 %in% myc_genes_sample$Sample_id, "MYC-amp", "MYC-Unamp")
+
+################################
+
+tp53_genes_sample <- data.frame(Sample_id =c("0201","0202","0209","0215","0227","0305","0308","0309","0310","0312","0327","0407","0409","0602","0615","0616","0633","0718","0725","0802","0806","1015","1022","1103","1410","1412","1712","1805","2202","2303")) # TP53 germline variation
+
+tp53_genes_sample$Sample_id <- gsub("^0","", (tp53_genes_sample$Sample_id))
+
+ids$tp53_cluster <- ifelse(ids$V1 %in% tp53_genes_sample$Sample_id, "TP53-mut", "TP53-wt")
+
+
+```
+
+
+```{r}
+CCNE1_genes_sample <- data.frame(Sample_id = c("1016","312","1006","704","1703","613","708","1410","616","512","305","723","2310","904","1712","215","409","327","203","806","1805","310","1022","521","718" ,"602"))
+CCNE1_genes_sample$Sample_id <- gsub("^0","", (CCNE1_genes_sample$Sample_id))
+
+ids$CCNE1_cluster <- ifelse(ids$V1 %in% CCNE1_genes_sample$Sample_id, "CCNE1-amp", "CCNE1-unamp")
+
+
+```
+
+
+```{r}
+file1 <- read_excel("~/Anjali_data/CNV_data/Step_13/input_files/COTC021, 026 and 030 Demographics and NAS 11-20-24.xlsx", sheet = 1) # 021 & 022
+###########3
+df1 = data.frame(
+Sample_id = file1$`Patient ID...25`,
+DFI = file1$`DFI (sx to off study)`,
+DFI_censor = file1$DFI_censor,
+Surv = file1$`Survival (days from sx)`,
+Surv_censor = file1$Surv_censor,
+TME_subtype = file1$`TME Subtype`)
+
+df1$Sample_id <- gsub("^0","", (df1$Sample_id))
+merged_data <- merge(ids, df1, by.x = "V1", by.y = "Sample_id", all.x = TRUE)
+
+write.csv(merged_data,"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/survival_TME_analysis/deep55_myc_p53_metadata.csv")
+```
+
+```{r}
+
+merged_data$anno <- "Others"
+merged_data$anno[merged_data$myc_cluster =="MYC-amp" & merged_data$CCNE1_cluster =="CCNE1-amp"] <- "both_amp"
+
+surv_object1 <- Surv(time = as.numeric(merged_data$DFI), 
+                      event = as.numeric(merged_data$DFI_censor)
+                    )
+
+surv_object2 <- Surv(time = as.numeric(merged_data$Surv),
+                    event = as.numeric(merged_data$Surv_censor)
+                    )
+fit1 <- survfit(surv_object1 ~ anno, data = merged_data)
+
+p1 <- ggsurvplot(fit1, data = merged_data,
+                  legend.title = "",
+                 title = "",
+                 legend = "right",
+                  conf.int = T,
+                  pval = TRUE,
+                  risk.table = TRUE,
+                  tables.height = 0.2,
+                  tables.theme = theme_cleantable(),
+                  risk.table.y.text = FALSE,
+                 pval.coord = c(0, 0.03),
+                 palette = c("#0072B2","#E69F00"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("DFI (sx to off study)") 
+
+
+p1
+
+# Examine prdictive value of residual disease status
+fit2 <- survfit(surv_object2 ~ anno, data = merged_data)
+
+p2 <- ggsurvplot(fit2, data = merged_data,
+                  legend.title = "",
+                 legend = "right",
+                  conf.int = T,
+                  pval = TRUE,
+                  risk.table = TRUE,
+                  tables.height = 0.2,
+                  tables.theme = theme_cleantable(),
+                  risk.table.y.text = T,
+                 pval.coord = c(0, 0.03),
+                 palette = c("#0072B2","#E69F00"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("Survival (days from sx)")
+
+
+p2
+
+dev.off()
+```
+
+
+```{r}
+# Fit survival data using the Kaplan-Meier method
+
+merged_data$anno <- "Others"
+merged_data$anno[merged_data$myc_cluster =="MYC-Unamp" & merged_data$tp53_cluster =="TP53-mut"] <- "both"
+
+surv_object1 <- Surv(time = as.numeric(merged_data$DFI), 
+                      event = as.numeric(merged_data$DFI_censor)
+                    )
+
+surv_object2 <- Surv(time = as.numeric(merged_data$Surv),
+                    event = as.numeric(merged_data$Surv_censor)
+                    )
+fit1 <- survfit(surv_object1 ~ anno, data = merged_data)
+
+p1 <- ggsurvplot(fit1, data = merged_data,
+                  legend.title = "",
+                 title = "",
+                 legend = "right",
+                  conf.int = T,
+                  pval = TRUE,
+                  risk.table = TRUE,
+                  tables.height = 0.2,
+                  tables.theme = theme_cleantable(),
+                  risk.table.y.text = FALSE,
+                 pval.coord = c(0, 0.03),
+                 palette = c("#0072B2","#E69F00"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("DFI (sx to off study)") 
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/deep55_myc-unamp_tp53-mut_dfi_plot.pdf", height = 5,width = 8)
+p1
+
+# Examine prdictive value of residual disease status
+fit2 <- survfit(surv_object2 ~ anno, data = merged_data)
+
+p2 <- ggsurvplot(fit2, data = merged_data,
+                  legend.title = "",
+                 legend = "right",
+                  conf.int = T,
+                  pval = TRUE,
+                  risk.table = TRUE,
+                  tables.height = 0.2,
+                  tables.theme = theme_cleantable(),
+                  risk.table.y.text = T,
+                 pval.coord = c(0, 0.03),
+                 palette = c("#0072B2","#E69F00"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("Survival (days from sx)")
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/lollipop_plot/deep55_myc-unamp_tp53-mut_survival_plot.pdf", height = 5,width = 8)
+p2
+
+dev.off()
+```
+

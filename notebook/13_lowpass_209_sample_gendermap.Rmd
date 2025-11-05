@@ -1,0 +1,47 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+
+```{r}
+library(readxl)
+```
+
+```{r}
+file1 <- read_excel("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/input_files/completeinfo_CS036970_213WGS_061124_22KCLVLT3_dragen-CM.xlsx", sheet = "Summary")
+
+file1$sample_id<- substr(file1$`Biomaterial Name`, 9,12)
+file1$sample_id2<- gsub("^0","",file1$sample_id)
+colnames(file1)[2] <- "Study_code"
+```
+
+```{r}
+file2a <- read_excel("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/input_files/COTC021, 026 and 030 Demographics and NAS 11-20-24.xlsx", sheet = "COTC021 22")
+
+file2b <- read_excel("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/input_files/COTC021, 026 and 030 Demographics and NAS 11-20-24.xlsx", sheet = "COTC026")
+
+file2c <- read_excel("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/input_files/COTC021, 026 and 030 Demographics and NAS 11-20-24.xlsx", sheet = "COTC030")
+
+file2a$`Study Code` <- "COTC021"
+file2b$`Study Code` <- "COTC026"
+
+df1 <- data.frame("Study_code"= file2a$`Study Code`,"sample_id2" = file2a$`Patient ID...79`,"Sex"= file2a$Sex)
+df2 <- data.frame("Study_code"= file2b$`Study Code`,"sample_id2" = file2b$`Patient ID`,"Sex"= file2b$Sex)
+df3 <- data.frame("Study_code"= file2c$`Study Code`,"sample_id2" = file2c$`Patient ID`,"Sex"= file2c$`Sex:`)
+
+df <- rbind(df1,df2,df3)
+```
+
+
+```{r}
+merged_data <- merge(file1, df, by = c("Study_code", "sample_id2"), all.x = T) 
+
+merged_data<- merged_data[grep("low_quality|duplicate", merged_data$Barcode, invert = T),]
+
+write.csv(merged_data,"/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/output_files/209_samples_geneder_info.csv")
+```
+

@@ -1,0 +1,99 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(data.table)
+library(openxlsx)
+```
+
+```{r}
+
+cdslength<-25840698 
+cdslength<-cdslength/1000000 #convert to Mbases
+#Files 
+
+vars<-fread("~/Anjali_data/CNV_data/Step_15/Input_files/Sample.muTect.somatic.snv.annovar.hg19_multianno.xls", data.table=F)
+
+#Important assumption about the input files
+#1) It has one column named ExonicFunc, in which intergenic mutations are annotated as "."
+#   if this is not the case you will need to change the symbol in the line below
+exvars<-vars[vars$ExonicFunc!=".",] 
+mut_type<-table(exvars$ExonicFunc)
+TMB<-sum(mut_type)/cdslength
+
+TMB
+```
+```{r}
+
+# Load
+library(tidyverse)
+library(rtracklayer)
+library(GenomicRanges)
+
+```
+
+```{r}
+# Path to your CanFam4 GFF3
+gff_file <- "/home/garga7/Anjali_data/CNV_data/Step_9/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.gff"
+
+# Import only the "CDS" features
+gff <- import(gff_file)
+cds <- gff[gff$type == "CDS"]
+# Create GRanges object
+cds_gr <- reduce(granges(cds))  # merge overlapping CDS coordinates
+cds_length_bp <- sum(width(cds_gr))
+cds_length_mb <- cds_length_bp / 1e6
+cat("Unique CDS length:", round(cds_length_mb, 4), "Mb\n")
+
+```
+
+```{r}
+file_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV", full.names = T, recursive = T, pattern = ".eff.maf")
+
+file_list <- file_list[grep("canine",file_list, invert = T)]
+conses_out <- lapply(1:length(file_list), function(x){
+  
+  conses_out <- read.csv(file_list[x], sep = "\t", skip = 1)
+  
+  return(conses_out)
+  
+})
+  
+combin_out2 <- do.call(rbind, conses_out)
+combin_out2 <- combin_out2[!combin_out2$IMPACT == "MODIFIER",]
+combin_out2<- combin_out2[grep (",", combin_out2$Consequence, invert = T),] 
+combin_out2$sample_ids <- gsub("^[0-9]+_|_Tumor|_tumol|^0","",combin_out2$Tumor_Sample_Barcode, ignore.case = T)
+combin_out2$sample_ids <- gsub("^0","",combin_out2$sample_ids)
+
+combin_out2<- combin_out2[grep ("start_lost|stop_lost", combin_out2$Consequence, invert = T),] 
+
+SNV_filt_list <- combin_out2 %>% select(c("SYMBOL","sample_ids","Consequence")) %>% as.data.frame()
+
+colnames(SNV_filt_list) <- c("gene_name", "sample_ids", "status")
+```
+
+
+
+
+```{r}
+
+# Compute TMB per sample
+TMB_table <- SNV_filt_list %>%
+  group_by(sample_ids) %>%
+  summarise(
+    total_mut = n(),                          # count total mutations per sample
+    TMB = total_mut / cds_length_mb                  # mutations per Mb
+  )
+
+# View the result
+print(TMB_table)
+
+
+write.csv(TMB_table,"/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/TMB_cal/55deep_TMB_score.csv")
+```
+

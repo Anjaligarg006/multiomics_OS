@@ -1,0 +1,855 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(dplyr)
+```
+
+```{r}
+
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids <- sprintf("%04d", as.numeric(ids$V1))
+sample_dirs <- list.dirs("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2")
+sample_dirs<- sample_dirs[grep("extra", sample_dirs, invert =T)]
+
+sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2", recursive = T, full.names = T, pattern = "bam$")
+
+sample_list<- sample_list[grep("extra", sample_list, invert =T)]
+
+```
+
+
+```{r}
+# pon -Run Mutect2 in tumor-only mode on each normal BAM individually
+file_run <- lapply(1:length(ids), function(x){
+paste0("gatk Mutect2 -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -I ", sample_list[grepl(ids[x], sample_list)][1]," --max-mnp-distance 0 "," -O ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal",x,".vcf.gz"))
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectpon1.sh")
+
+
+```
+
+
+```{r}
+# Create a GenomicsDB from the normal Mutect2 calls
+
+file_run1 <- lapply(1:length(ids), function(x){
+paste0(  
+paste0(ids[x],"_normal",x),"\t",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal",x,".vcf.gz")
+)
+})
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectponsamplelist")
+
+#[garga7@cn4249 SNV_analysis]$ grep '>' canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic_prim_chr.fa|cut -f1 -d ' '|sed 's/>//g' >interval.list
+
+
+file_run3 <- paste0("gatk --java-options \"-Xmx4g -Xms4g\" GenomicsDBImport -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa --genomicsdb-workspace-path /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/genomicsdb -sample-name-map mutectponsamplelist -L interval.list")
+
+writeLines(unlist(file_run3), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectpon2.sh")
+
+```
+
+```{r}
+#1.VCF files for 1,929 samples from Dog10K (CanFam4).
+
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+file_run4 <- lapply(1:length(chr_name), function(x){
+  paste0(
+"bcftools view /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP.vcf.gz --regions ", chr_name[x]," -o ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_",chr_name[x],".vcf.gz -Oz")
+)
+  
+})
+
+writeLines(unlist(file_run4), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/split_vcf.sh")
+```
+
+```{r}
+
+
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+file_run5 <- lapply(1:length(chr_name), function(x){
+  paste0(
+"bcftools annotate --rename-chrs /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/sequence_report_ed2.txt "," -o ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_",chr_name[x],".ed.vcf.gz -Oz "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_",chr_name[x],".vcf.gz ")
+)
+  
+})
+writeLines(unlist(file_run5), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/rename_vcf.sh")
+```
+
+
+```{r}
+#index file
+
+# merge chr vcf file
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+file_run6 <- lapply(1:length(chr_name), function(x){
+
+paste0("tabix -p vcf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_",chr_name[x],".ed.vcf.gz")
+  
+})
+
+writeLines(unlist(file_run6), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/index_vcf.sh")
+```
+
+
+```{r}
+# merge chr vcf file
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+SNV_list <- lapply(1:length(chr_name), function(x){
+SNV_list  <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_",chr_name[x],".ed.vcf.gz")
+return(SNV_list)
+})
+
+file_run6 <- paste0("bcftools concat " , paste0(unlist(SNV_list), collapse = " "), paste0(" -Oz -o /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_concat.vcf.gz ")
+)
+
+writeLines(file_run6, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/concat_vcf.sh")
+```
+
+
+```{r}
+
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run <- lapply(1:length(ids), function(x){
+paste0("gatk Mutect2 -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -L /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/interval.list -I ", sample_list[grepl(ids[x], sample_list)][2]," -I ", sample_list[grepl(ids[x], sample_list)][1],
+paste0(" -pon /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/pon.vcf.gz"),
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal_tumor_mutect2.vcf.gz"), " --f1r2-tar-gz ", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal_tumor_f1r2.tar.gz"))
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectrun1.sh")
+```
+
+```{r}
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run2 <- lapply(1:length(ids), function(x){
+paste0("gatk  LearnReadOrientationModel -I ", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal_tumor_f1r2.tar.gz"), 
+
+paste0(" -O ","/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal_tumor_read_orient_model.tar.gz")      
+)
+})
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectrun2.sh")
+```
+
+```{r}
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run3 <- lapply(1:length(ids), function(x){
+cmd1 <- paste0("gatk GetPileupSummaries -I ", sample_list[grepl(ids[x], sample_list)][2]," -V /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_concat.vcf.gz -L /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_concat.vcf.gz",
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_tumor_getpileupsummaries.table"))
+
+cmd2 <- paste0("gatk GetPileupSummaries -I ", sample_list[grepl(ids[x], sample_list)][1]," -V /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_concat.vcf.gz -L /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_concat.vcf.gz",
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal_getpileupsummaries.table"))
+
+command <- c(cmd1, cmd2)
+return(command)
+})
+
+writeLines(unlist(file_run3), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectrun3.sh")
+```
+
+
+```{r}
+
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run4 <- lapply(1:length(ids), function(x){
+cmd1 <- paste0("gatk CalculateContamination -I ", 
+               paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_tumor_getpileupsummaries.table", " -matched "), paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal_getpileupsummaries.table"),paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_calculatecontamination.table"),
+paste0(" -segments /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_segments.table"))       
+return(cmd1)
+})
+
+writeLines(unlist(file_run4), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectrun4.sh")
+
+```
+
+
+```{r}
+# filtermutectCall
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run5 <- lapply(1:length(ids), function(x){
+cmd1 <- paste0("gatk FilterMutectCalls -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa", 
+paste0(" -V /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal_tumor_mutect2.vcf.gz"),
+paste0(" --contamination-table /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_calculatecontamination.table"),
+paste0(" --stats /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_normal_tumor_mutect2.vcf.gz.stats"),
+paste0(" --tumor-segmentation /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_segments.table"),
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_somatic_oncefiltered.vcf.gz"))       
+return(cmd1)
+})
+
+writeLines(unlist(file_run5), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectrun5.sh")
+
+```
+
+```{r}
+file_run6 <- lapply(1:length(ids), function(x){
+cmd1 <- paste0("bcftools view -i '(FILTER=\"PASS\")' ",
+paste0(" /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_somatic_oncefiltered.vcf.gz"),
+paste0(" -o /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_somatic_secondfiltered.vcf.gz")
+)     
+
+return(cmd1)
+})
+
+writeLines(unlist(file_run6), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutectrun6.sh")
+```
+
+
+
+```{r}
+sample_list<- sample_list[grep("rehead", sample_list, invert = TRUE)]
+
+file_run1 <- lapply(1:length(ids), function(x){
+paste0("configureStrelkaSomaticWorkflow.py --normalBam=",
+       sample_list[grepl(ids[x], sample_list)][1],
+       " --tumorBam=", sample_list[grepl(ids[x], sample_list)][2],
+       " --referenceFasta=/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fna", 
+       " --runDir=",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output/",ids[x])
+       )
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelkasortcut.sh")
+
+
+```
+
+```{r}
+sample_list2 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output", recursive = T, full.names = T, pattern = "runWorkflow.py$")
+
+file_run2 <- lapply(1:length(ids), function(x){
+  
+ paste0(sample_list2[grepl(ids[x], sample_list2)], " -m local -j 4")
+})
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelkasortcut2.sh")
+
+```
+
+
+
+```{r}
+
+
+sample_list<- sample_list[grep("rehead", sample_list, invert = TRUE)]
+
+file_run3 <- lapply(1:length(ids), function(x){
+paste0("configManta.py --normalBam=",
+       sample_list[grepl(ids[x], sample_list)][1],
+       " --tumorBam=", sample_list[grepl(ids[x], sample_list)][2],
+       " --referenceFasta=/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fna", 
+       " --runDir=",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Manta_output/",ids[x])
+       )
+})
+
+writeLines(unlist(file_run3), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Mantasortcut.sh")
+
+```
+
+
+```{r}
+sample_list3 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Manta_output", recursive = T, full.names = T, pattern = "runWorkflow.py$")
+
+file_run4 <- lapply(1:length(ids), function(x){
+  
+ paste0(sample_list3[grepl(ids[x], sample_list3)], " -m local -j 4")
+})
+writeLines(unlist(file_run4), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Mantasortcut2.sh")
+```
+
+
+```{r}
+sample_list<- sample_list[grep("rehead", sample_list, invert = TRUE)]
+
+file_run5 <- lapply(1:length(ids), function(x){
+paste0("configureStrelkaSomaticWorkflow.py --normalBam=",
+       sample_list[grepl(ids[x], sample_list)][1],
+       " --tumorBam=", sample_list[grepl(ids[x], sample_list)][2],
+       " --referenceFasta=/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fna", 
+       " --indelCandidates=",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Manta_output/",ids[x],"/results/variants/candidateSmallIndels.vcf.gz"),
+       " --runDir=",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/",ids[x])
+       )
+})
+
+writeLines(unlist(file_run5), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_wd_mantasortcut.sh")
+
+```
+
+```{r}
+sample_list2 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta", recursive = T, full.names = T, pattern = "runWorkflow.py$")
+
+file_run6 <- lapply(1:length(ids), function(x){
+  
+ paste0(sample_list2[grepl(ids[x], sample_list2)], " -m local -j 4")
+})
+writeLines(unlist(file_run6), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_wd_mantasortcut2.sh")
+
+```
+
+```{r}
+sample_list<- sample_list[grep("rehead", sample_list, invert = TRUE)]
+
+file_run7 <- lapply(1:length(ids), function(x){
+paste0("bcftools concat -a -O z -o ",
+       paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/",ids[x],"/",ids[x],"_tumor_normal.all.somatic.vcf.gz "),
+       paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/",ids[x],"/results/variants/somatic.indels.vcf.gz "),
+       paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/",ids[x],"/results/variants/somatic.snvs.vcf.gz "))
+  })
+
+writeLines(unlist(file_run7), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_wd_mantaconcat.sh")
+```
+
+
+```{r}
+
+file_run8 <- lapply(1:length(ids), function(x){
+paste0("bcftools filter -O z -i 'FILTER=\"PASS\"' ",
+       paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/",ids[x],"/",ids[x],"_tumor_normal.all.somatic.vcf.gz"),
+       " -o ",  paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/",ids[x],"/",ids[x],"_tumor_normal.pass.somatic.vcf.gz"),
+       " --threads 1")
+
+})
+
+writeLines(unlist(file_run8), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_wd_manta_filter.sh")
+```
+
+
+
+```{r}
+sample_dirs  <- sample_dirs[grep("Sample", sample_dirs)]
+
+create_dir <- lapply(1:length(sample_dirs), function(x){
+  
+dir.create(paste0(sample_dirs[x],"/BAM"))
+
+})
+
+sample_dirs2 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2", recursive = T, full.names = T, all.files = F,include.dirs = T)
+sample_dirs2  <- sample_dirs2[grep("BAM", sample_dirs2)]
+
+```
+
+
+```{r}
+sample_list <- sample_list[grep("rehead", sample_list)]
+
+file_run9 <- lapply(1:length(sample_list), function(x) {
+  chr_names <- paste0("chr", c(seq(1:38), "X"))
+  
+  commands <- vector("character")
+  
+  for (chr in chr_names) {
+    sort_cmd <- paste0("samtools view -h ", sample_list[x], " ", chr, 
+                       " | samtools sort - -o ", sample_dirs2[x],"/", chr, basename(sample_list[x]))
+    index_cmd <- paste0("samtools index ", sample_dirs2[x], "/", chr, basename(sample_list[x]))
+    commands <- c(commands, index_cmd)
+  }
+  
+  return(commands)
+})
+
+writeLines(unlist(file_run9), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/chr_split2.sh")
+```
+
+
+
+```{r}
+# to run seurat
+
+create_dir <- lapply(1:length(ids), function(x){
+  
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/",ids[x]))
+
+})
+
+sample_list <- sample_list[grep("rehead", sample_list, invert = T)]
+
+file_run10 <- lapply(1:length(ids), function(x) {
+
+paste0("java -jar /data/garga7/seurat/jar_files/v2.5/Seurat-2.6.jar -T Seurat -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -I:dna_normal ", sample_list[grepl(ids[x], sample_list)][1]," -I:dna_tumor ",sample_list[grepl(ids[x], sample_list)][2]," -o "
+       ,paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/",ids[x],"/",ids[x],"_somatic_variants.vcf")," --both_strands  --allele_metrics --metrics"
+)
+})
+
+writeLines(unlist(file_run10), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_sortcut.sh")
+```
+
+```{r}
+
+file_run11 <- lapply(1:length(ids), function(x) {
+
+paste0("grep -v 'NW_' ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/",ids[x],"/",ids[x],"_somatic_variants.vcf")," > ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/",ids[x],"/",ids[x],"_somatic_variants_filter1.vcf"))
+})
+
+writeLines(unlist(file_run11), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_sortcut1.sh")
+```
+
+
+```{r}
+
+file_run12 <- lapply(1:length(ids), function(x) {
+
+paste0("bcftools filter -O z -i 'FILTER=\"PASS\"' ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/",ids[x],"/",ids[x],"_somatic_variants_filter1.vcf")," -o ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/",ids[x],"/",ids[x],"_somatic_variants_filter2.vcf.gz"), " --threads 1")
+})
+
+writeLines(unlist(file_run12), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_sortcut2.sh")
+```
+
+
+```{r}
+# tabix file
+file_run13 <- lapply(1:length(ids), function(x) {
+
+cmd1 <- paste0("tabix -p vcf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/",ids[x],"/",ids[x],"_tumor_normal.pass.somatic.vcf.gz")
+cmd2 <- paste0("tabix -p vcf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/",ids[x],"/",ids[x],"_somatic_variants_filter2.vcf.gz")
+cmd3 <- paste0("tabix -p vcf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_somatic_secondfiltered.vcf.gz")
+commnd <- c(cmd1, cmd2, cmd3)
+return(commnd)
+})
+writeLines(unlist(file_run13), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/all_snv_tabix.sh")
+```
+
+
+# consensus
+```{r}
+create_dir <- lapply(1:length(ids), function(x){
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x]))
+})
+
+
+file_run14 <- lapply(1:length(ids), function(x) {
+cmd <- paste0("bcftools isec -n +3 -c none ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/",ids[x],"/",ids[x],"_somatic_secondfiltered.vcf.gz "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/",ids[x],"/",ids[x],"_tumor_normal.pass.somatic.vcf.gz "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/",ids[x],"/",ids[x],"_somatic_variants_filter2.vcf.gz "),
+paste0(" -o /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/",ids[x],"_tumor_normal.consensus.vcf"),
+paste0(" -p /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/","isec_data")
+)
+return(cmd)
+})
+
+writeLines(unlist(file_run14), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/all_consencus.sh")
+
+```
+
+
+```{r}
+# rename chr concensus output 
+
+file_run15 <- lapply(1:length(ids), function(x) {
+cmd <- paste0("bcftools  annotate  --rename-chrs /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/chr_list.txt ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/","isec_data/0000.vcf -Oz -o "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/","isec_data/0000_ed.vcf"))
+return(cmd)
+})
+
+writeLines(unlist(file_run15), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/rename_all_consencus.sh")
+```
+
+
+
+```{r}
+# run snpEff
+
+file_run15 <- lapply(1:length(ids), function(x) {
+cmd <- paste0("java -jar /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/snpEff/snpEff.jar -lof -motif -hgvs -v CanFam4 ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/","isec_data/0000_ed.vcf"),
+paste0(" > /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/","isec_data/0000.eff.vcf"))
+return(cmd)
+})
+
+writeLines(unlist(file_run15), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/snpeff_anno1.sh")
+
+```
+
+
+
+```{r}
+# vcf to maf 
+sample_list<- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run16 <- lapply(1:length(ids), function(x) {
+  
+ tumor_id <-  gsub(c("Sample_|_prim_chr.bam"),"",basename(sample_list)[grepl(ids[x], sample_list)][2])
+ normal_id <-  gsub(c("Sample_|_prim_chr.bam"),"",basename(sample_list)[grepl(ids[x], sample_list)][1])
+ 
+cmd <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/maftools/vcf2maf/vcf2maf.pl  --input-vcf ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/","isec_data/0000.eff.vcf"),
+paste0(" --output-maf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/","0000.eff.maf"),
+paste0(" --ref-fasta $VEP_CACHEDIR/canFam4.fa --vep-path $VEP_HOME/bin --ncbi-build UU_Cfam_GSD_1.0 --species canFam4 --cache-version $VEP_VERSION -vep-data  $VEP_CACHEDIR --tumor-id "), tumor_id, " --normal-id ", normal_id,
+paste0(" --tmp-dir /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x])
+
+)
+return(cmd)
+})
+
+writeLines(unlist(file_run16), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/vcf2maf_run1.sh")
+
+```
+
+
+```{r}
+file_run17 <- lapply(1:length(ids), function(x) {
+input <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/","0000.eff.maf")
+output <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/",ids[x],".eff.maf")
+file.rename(input, output)
+
+})
+```
+
+
+```{r}
+# haplotype caller
+
+create_dir <- lapply(1:length(ids), function(x){
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/",ids[x]))
+})
+
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run17 <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0("gatk --java-options \"-Djava.io.tmpdir=/lscratch/$SLURM_JOBID -Xms20G -Xmx20G -XX:ParallelGCThreads=2\" HaplotypeCaller -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa  -I ",sample_list[grepl(ids[x], sample_list)][1],
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/",ids[x],"/",ids[x],".normal.g.vcf.gz"), " -ERC GVCF")
+  
+cmd2 <- paste0("gatk --java-options \"-Djava.io.tmpdir=/lscratch/$SLURM_JOBID -Xms20G -Xmx20G -XX:ParallelGCThreads=2\" HaplotypeCaller -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa  -I ",sample_list[grepl(ids[x], sample_list)][2],
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/",ids[x],"/",ids[x],".tumor.g.vcf.gz"), " -ERC GVCF")
+
+command <- c(cmd1, cmd2)
+
+return(command)
+  
+})
+
+writeLines(unlist(file_run17), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/haplotype_run1.sh")
+```
+
+
+
+```{r}
+# normal samples 
+file_run <- lapply(1:length(ids), function(x){
+cmd1 <- paste0(ids[x],"_normal","\t", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/",ids[x],"/",ids[x],".normal.g.vcf.gz"))
+
+return(cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/genomicDBsamplelist.txt")
+
+# tumor samples
+
+file_run1 <- lapply(1:length(ids), function(x){
+
+cmd2 <- paste0(ids[x],"_tumor","\t", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/",ids[x],"/",ids[x],".tumor.g.vcf.gz"))
+
+return(cmd2)
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/genomicDBsamplelist_b.txt")
+
+
+
+```
+
+#GenotypeGVCFs
+```{r}
+chr_list <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/interval.list", header = FALSE)
+
+file_run <- lapply(1:length(chr_list$V1), function(x){
+  
+cmd<-  paste0("gatk --java-options \"-Djava.io.tmpdir=/lscratch/$SLURM_JOBID -Xmx60g -Xms60g -XX:ParallelGCThreads=4\" GenotypeGVCFs -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -V ", paste0("gendb:///home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/haplo_gdb2/",chr_list$V1[x],"_gdb"), paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf2/", chr_list$V1[x],".vcf.gz"))
+
+return(cmd)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/haplotype_run3.sh")
+
+
+file_run1 <- lapply(1:length(chr_list$V1), function(x){
+  
+cmd<-  paste0("gatk --java-options \"-Djava.io.tmpdir=/lscratch/$SLURM_JOBID -Xmx60g -Xms60g -XX:ParallelGCThreads=4\" GenotypeGVCFs -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -V ", paste0("gendb:///home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/haplo_gdb2b/",chr_list$V1[x],"_gdb"), paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf2b/", chr_list$V1[x],".vcf.gz"))
+
+return(cmd)
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/haplotype_run3b.sh")
+
+```
+
+
+```{r}
+
+chr_list <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/interval.list", header = FALSE)
+
+file_run1 <- lapply(1:length(chr_list$V1), function(x){
+paste0(" -I /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf2/", chr_list$V1[x],".vcf.gz", collapse = " ")
+})
+
+cmd1 <-  paste0("java -jar $PICARDJARPATH/picard.jar GatherVcfs ", paste0(unlist(file_run1), collapse = " "), " -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf2/merged.vcf.gz")
+
+writeLines(cmd1, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/haplotype_run4.sh")
+
+#####################
+
+
+file_run2 <- lapply(1:length(chr_list$V1), function(x){
+paste0(" -I /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf2b/", chr_list$V1[x],".vcf.gz", collapse = " ")
+})
+
+cmd2 <-  paste0("java -jar $PICARDJARPATH/picard.jar GatherVcfs ", paste0(unlist(file_run2), collapse = " "), " -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf2b/merged.vcf.gz")
+
+writeLines(cmd2, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/haplotype_run4b.sh")
+
+
+```
+
+
+```{r}
+# run varaint recal
+
+gatk --java-options "-Djava.io.tmpdir=/lscratch/$SLURM_JOBID -Xms4G -Xmx4G -XX:ParallelGCThreads=2" VariantRecalibrator -tranche 100.0 -tranche 99.95 -tranche 99.9 -tranche 99.5 -tranche 99.0 -tranche 97.0 -tranche 96.0 -tranche 95.0 -tranche 94.0 -tranche 93.5 -tranche 93.0 -tranche 92.0 -tranche 91.0 -tranche 90.0 -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -V /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf/merged.vcf.gz --resource:1929G,known=false,training=true,truth=true,prior=10.0 /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_concat.vcf.gz -an QD -an MQ -an MQRankSum -an ReadPosRankSum -an FS -an SOR  -mode SNP -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/merged_SNP1.recal --tranches-file /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/output_SNP1.tranches --rscript-file /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/output_SNP1.plots.R
+
+gatk --java-options "-Djava.io.tmpdir=/lscratch/$SLURM_JOBID -Xms4G -Xmx4G -XX:ParallelGCThreads=2" VariantRecalibrator -tranche 100.0 -tranche 99.95 -tranche 99.9 -tranche 99.5 -tranche 99.0 -tranche 97.0 -tranche 96.0 -tranche 95.0 -tranche 94.0 -tranche 93.5 -tranche 93.0 -tranche 92.0 -tranche 91.0 -tranche 90.0 -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -V /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf/merged.vcf.gz --resource:1929G,known=false,training=true,truth=true,prior=10.0 /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_concat.vcf.gz -an QD -an MQ -an MQRankSum -an ReadPosRankSum -an FS -an SOR  -mode INDEL -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/merged_indel1.recal --tranches-file /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/output_indel1.tranches --rscript-file /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/output_indel1.plots.R
+
+```
+
+```{r}
+# run ApplyVQSR on SNP then indel
+gatk --java-options "-Djava.io.tmpdir=/lscratch/$SLURM_JOBID -Xms4G -Xmx4G -XX:ParallelGCThreads=2" 
+ApplyVQSR -V /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/genotype_gvcf/merged.vcf.gz --recal-file /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/merged_SNP1.recal --mode SNP  --tranches-file /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/output_SNP1.tranches --truth-sensitivity-filter-level 99.9 --create-output-variant-index true \
+  -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/SNP.recalibrated_99.9.vcf.gz
+
+
+gatk --java-options "-Djava.io.tmpdir=/lscratch/$SLURM_JOBID -Xms4G -Xmx4G -XX:ParallelGCThreads=2" 
+ApplyVQSR -V  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/SNP.recalibrated_99.9.vcf.gz --mode INDEL  
+ --recal-file /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/merged_indel1.recal --tranches-file /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/output_indel1.tranches --truth-sensitivity-filter-level 99.9 --create-output-variant-index true
+  -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal/indel.SNP.recalibrated_99.9.vcf.gz
+
+
+```
+
+
+EXTRA
+```{r}
+
+file_run16 <- lapply(1:length(ids), function(x) {
+cmd <- paste0("java -jar /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/snpEff/SnpSift.jar filter \"((EFF[*].IMPACT = 'HIGH')|(EFF[*].IMPACT = 'MODIFIER') | (EFF[*].IMPACT = 'MODERATE'))\" ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/",ids[x],".eff.vcf"),
+paste0(" > /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/",ids[x],".eff.filter.vcf")
+
+)
+return(cmd)
+})
+writeLines(unlist(file_run16), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/snpeff_anno2.sh")
+```
+
+EXTRA
+```{r}
+
+file_run16 <- lapply(1:length(ids), function(x) {
+cmd <- paste0("java -jar /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/snpEff/SnpSift.jar filter \"((EFF[*].IMPACT = 'HIGH') | (EFF[*].IMPACT = 'MODERATE'))\" ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/",ids[x],".eff.vcf"),
+paste0(" > /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/",ids[x],"/",ids[x],".eff.filter2.vcf")
+
+)
+return(cmd)
+})
+writeLines(unlist(file_run16), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/snpeff_anno3.sh")
+```
+
+EXTRA
+```{r}
+# ro run vardict
+
+create_dir <- lapply(1:length(ids), function(x){
+  
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/vardict_output/",ids[x]))
+
+})
+##########
+sample_list <- sample_list[grep("rehead", sample_list, invert = T)]
+
+file_run11 <- lapply(1:length(ids), function(x) {
+  paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/vardict_output/VarDict/vardict -G /home/garga7/Anjali_data/CNV_data/Step_1/canFam4_ref/canFam4_edit_head.fa -b ",
+       "\"", sample_list[grepl(ids[x], sample_list)][2], "|", sample_list[grepl(ids[x], sample_list)][1], "\"", " -c 1 -S 2 -E 3 -g 4 /home/garga7/Anjali_data/CNV_data/Step_1/canFam4_ref/uuGene_bedfile_camFam4.txt |/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/vardict_output/VarDict/testsomatic.R |/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/vardict_output/VarDict/var2vcf_paired.pl -N ","\"",sample_list[grepl(ids[x],sample_list)][2],"|",sample_list[grepl(ids[x], sample_list)][1],"\""," -f 0.01 >", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/vardict_output/",ids[x],"/",ids[x],"_vardict_output.vcf"))
+})
+writeLines(unlist(file_run11), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Vardict_sortcut.sh")
+```
+
+EXTRA
+```{r}
+sample_list <- sample_list[grep("rehead", sample_list, invert = T)]
+
+file_run11 <- lapply(1:length(ids), function(x) {
+  
+  paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/vardict_output/vardict_tool/VarDictJava/build/install/VarDict/bin/VarDict -G /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -b ",
+       "\"", sample_list[grepl(ids[x], sample_list)][2], "|", sample_list[grepl(ids[x], sample_list)][1], "\"", " -c 1 -S 2 -E 3 -g 4 /home/garga7/Anjali_data/CNV_data/Step_1/canFam4_ref/uuGene_bedfile_camFam4.txt >", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/vardict_output/",ids[x],"/",ids[x],"_vardict_output1.vcf"))
+})
+writeLines(unlist(file_run11), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Vardict_sortcut1.sh")
+```
+
+
+
+```{r}
+# https://carleshf87.wordpress.com/2013/10/28/extracting-reads-for-a-single-chromosome-from-bamsam-file-with-samtools/
+sample_list <- sample_list[grep("rehead|prim_chr", sample_list, invert = T)]
+sample_dirs <- sample_dirs[grep("BAM", sample_dirs, invert = T)]
+sample_dirs <- sample_dirs[grep("Sample", sample_dirs)]
+
+file_run12 <- lapply(1:length(sample_dirs), function(x) {
+  
+ new_name1 <- gsub(".bam","_prim.sam",sample_list[x])
+  new_name2 <- gsub(".bam","_prim.bam",sample_list[x])
+   
+  commands <- vector("character")
+   cmd1 <- paste0("samtools view -h ", sample_list[x], " ", "NC_049222.1 " ,"NC_049223.1 " ,"NC_049224.1 " ,"NC_049225.1 " ,"NC_049226.1 " ,"NC_049227.1 " ,"NC_049228.1 " ,"NC_049229.1 " ,"NC_049230.1 " ,"NC_049231.1 " ,"NC_049232.1 " ,"NC_049233.1 " ,"NC_049234.1 " ,"NC_049235.1 " ,"NC_049236.1 " ,"NC_049237.1 " ,"NC_049238.1 " ,"NC_049239.1 " ,"NC_049240.1 " ,"NC_049241.1 " ,"NC_049242.1 " ,"NC_049243.1 " ,"NC_049244.1 " ,"NC_049245.1 " ,"NC_049246.1 " ,"NC_049247.1 " ,"NC_049248.1 " ,"NC_049249.1 " ,"NC_049250.1 " ,"NC_049251.1 " ,"NC_049252.1 " ,"NC_049253.1 " ,"NC_049254.1 " ,"NC_049255.1 " ,"NC_049256.1 " ,"NC_049257.1 " ,"NC_049258.1 " ,"NC_049259.1 " ,"NC_049260.1 ",">",new_name1)
+     cmd2 <- paste0("samtools view -bS ",new_name1, " > ",new_name2)
+     
+   # index_cmd <- paste0("samtools index ", sample_dirs[x], "_prim_chr.am")
+    commands <- c(commands, cmd1)
+
+  return(commands)
+})
+
+writeLines(unlist(file_run12), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/primchr_sort4.sh")
+```
+
+```{r}
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run12 <- lapply(1:length(sample_list), function(x) {
+  
+    commands <- vector("character")
+    new_file1 <- gsub(".bam","_head.sam",sample_list[x])
+    new_file2 <- gsub(".bam","_head_ed.sam",sample_list[x])
+    new_file3 <- gsub("prim_chr.bam","prim_chr_ed.bam",sample_list[x])
+    
+    cmd1<- paste0("samtools view -H ", sample_list[x], "> ", new_file1)
+    cmd2<- paste0("grep  -v 'SN:NW_' ", new_file1," > ",new_file2)
+    cmd3<- paste0("samtools reheader ",new_file2," ",sample_list[x]," > ", new_file3)
+    cmd4 <- paste0("samtools index ",new_file3)
+    commands <- c(commands, cmd3)
+
+  return(commands)
+})
+writeLines(unlist(file_run12), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/primchr_sort3.sh")
+```
+
+
+#To RUN DELLY
+```{r}
+
+create_dir <- lapply(1:length(ids), function(x){
+  
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x]))
+
+})
+
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+file_run13 <- lapply(1:length(ids), function(x) {
+  
+paste0("delly call  -g /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -o ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],".bcf "),sample_list[grepl(ids[x], sample_list)][2]," ",sample_list[grepl(ids[x], sample_list)][1])
+  
+})
+
+writeLines(unlist(file_run13), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/delly_call.sh")
+```
+
+```{r}
+# delly pre-filter
+sample_list <- sample_list[grep("prim_chr.bam", sample_list)]
+
+list_sample <- lapply(1:length(ids), function(x) {
+
+cmd1 <- paste0(gsub("_prim_chr.bam|Sample_","",basename(sample_list)[grepl(ids[x], sample_list)][2]), "\t", "tumor")
+cmd2 <- paste0(gsub("_prim_chr.bam|Sample_","",basename(sample_list)[grepl(ids[x], sample_list)][1]), "\t", "control")    
+
+commands <- list(cmd1 ,cmd2)
+
+return(commands)
+
+})
+
+writeLines(unlist(list_sample), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/sample_list.txt")
+
+#########
+
+file_run13 <- lapply(1:length(ids), function(x) {
+
+paste0("delly filter -f somatic -o " ,paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],"_pre.bcf "), paste0("-s ~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/sample_list.txt "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],".bcf "))
+       
+})
+
+writeLines(unlist(file_run13), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/delly_call2.sh")
+```
+
+```{r}
+# delly Re-genotype somatic sites 
+file_run14 <- lapply(1:length(ids), function(x) {
+
+paste0("delly call -g /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -v " ,paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],"_pre.bcf "),
+paste0(" -o ", "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],"_geno.bcf "),
+sample_list[grepl(ids[x], sample_list)][2], " ",
+paste0(sample_list[grep("Tum",sample_list, ignore.case = TRUE, invert = TRUE)], collapse = " ")
+
+)
+})
+
+writeLines(unlist(file_run14), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/delly_call3.sh")
+```
+
+
+```{r}
+
+# delly Post-filter for somatic SVs 
+file_run15 <- lapply(1:length(ids), function(x) {
+
+paste0("delly filter -f somatic" ,
+paste0(" -o ", "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],"_somatic.bcf "),
+ paste0("-s ~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/sample_list.txt "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],"_geno.bcf")
+)
+})
+writeLines(unlist(file_run15), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/delly_call4.sh")
+
+```
+
+```{r}
+
+file_run16 <- lapply(1:length(ids), function(x) {
+
+a <- paste0("bcftools view -i '(MAPQ >=40) && (PE >= 10) && (SR >= 10)' ",
+  paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],"_somatic.bcf "),
+paste0("| bcftools query -f '%CHROM,%POS,%REF,%SVTYPE' "),
+paste0(" >","/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/",ids[x],"/",ids[x],"_somatic_filter.txt")
+)
+return (as.character(a))
+})
+
+writeLines(unlist(file_run16), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/delly_call5.sh")
+
+```
+
+```{r}
+
+```
+
+

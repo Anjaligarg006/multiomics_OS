@@ -1,0 +1,78 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(tidyverse)
+```
+
+
+```{r}
+# CNV data
+
+IHC_input_file <- read_excel("~/Anjali_data/CNV_data/Step_15/FINAL_COTC021 22 PT IHC.xlsx", sheet = "Sheet1")
+
+IHC_input_file$`Subject Code` <- gsub("^0","",IHC_input_file$`Subject Code`)
+#sample_id_not_pass <- c("202","203","209","215","304","335","512","1410","1709","1712") # not passed path board evaluation for DNA
+
+file1 <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/input_file/gatk_cnv_annoated_seg2.csv", header = T, sep = ",")
+file1_split <- file1 %>%
+  mutate(gene = str_split(gene_name, ";")) %>%      
+  unnest(gene)  
+
+file1_split <- file1_split[grep("^MYC$",file1_split$gene),]
+
+file1_split <- file1_split[grep(paste0("^",IHC_input_file$`Subject Code`,"$", collapse = "|"), file1_split$sample_id),]
+
+file1_split <- file1_split[order(file1_split$calls), ]
+
+#high CNV
+list1 <- tail(file1_split$sample_id, n=10)
+# [1] 1022  633  215  201  708  616  512  209  203  310
+
+# low CNV
+list2 <- head(file1_split$sample_id, n=10)
+# [1]  802  904  723 1712 2303  202  335  305  304  634
+```
+
+
+```{r}
+# RNA seq data
+
+file2 <-  read.delim("~/Anjali_data/mRNA_seq/Step4/Output/rawcount35sample_withandwithoout_mycAMP.txt")
+colnames(file2) <- gsub("^X","", colnames(file2))
+
+file2 <- file2[grep("^MYC$", file2$GENE_ID),]
+file2 <- file2 %>% pivot_longer(!GENE_ID, names_to = "sample", values_to = "expression")
+file2$sample <- substr(file2$sample,1,4)
+file2$sample <- gsub("^0","",file2$sample)
+
+
+file2 <- file2[grep(paste0("^",IHC_input_file$`Subject Code`,"$", collapse = "|"), file2$sample),]
+
+file2 <- file2[order(file2$expression), ]
+
+
+
+# low expresssion 
+ list3 <- head(file2$sample, n=10 )
+
+# high expresssion 
+list4 <- tail(file2$sample, n=10 )
+```
+
+
+```{r}
+all_matched_samples <- data.frame("sample_id"=unique(c(list1,list2,list3,list4)))
+
+
+merge_data <- merge(all_matched_samples, IHC_input_file, by.x ="sample_id", by.y = "Subject Code", all.x = T)
+
+write.csv(merge_data,"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/IHC_data/IHC_Sample_list.csv")
+```
+

@@ -1,0 +1,42 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r, warning=FALSE}
+library(Rsamtools)
+library(Biostrings)
+library(data.table)
+library(dplyr)
+```
+
+
+
+```{r}
+
+f1 = readAAStringSet("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fna")
+```
+
+```{r}
+# Select only primary chr
+f1 <- f1[grepl("chromosome", f1@ranges@NAMES)]
+
+writeXStringSet(f1, "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic_prim_chr.fna")
+```
+
+
+
+```{r}
+f1 = readAAStringSet("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/snpEff/data/CanFam4/Canis_lupus_familiarisgsd.UU_Cfam_GSD_1.0.dna.toplevel.fa")
+```
+
+```{r}
+# Select only primary chr
+chr_select <- c(1:38, "X")
+f1 <- f1[grepl(paste0("^",chr_select," ","dna:" ,collapse ="|"), f1@ranges@NAMES)]
+
+writeXStringSet(f1, "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/snpEff/data/CanFam4/Canis_lupus_familiarisgsd.UU_Cfam_GSD_1.0.dna.toplevel.ed.fa")
+```
+

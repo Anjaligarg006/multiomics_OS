@@ -1,0 +1,67 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+library(dplyr)
+library(readxl)
+library(openxlsx)
+```
+
+```{r}
+file_path <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output", recursive = T, full.names = T, pattern = "somatic_filter_ed.txt$")
+ 
+file_run <- lapply(1:length(file_path), function(x) {
+  file <- read.csv(file_path[x])
+  file$sample_id <- substr(basename(file_path[x]),1,4)
+  return(file)
+  })
+
+df <- do.call("rbind", file_run)
+df1<- df
+df <- df %>% select(c(5,7)) %>% count(sample_id)
+df <- df[order(df$n, decreasing = TRUE),]
+```
+
+```{r}
+TME_info <- read_excel("/data/COP_LeBlanc/Anjali_data/Methylation_project/step_4/input_file/TME_subtype_SupplTable4_PT assignments.xlsx", sheet = "TME_subtype_SupplTable4")
+```
+
+
+```{r}
+
+df$sample_id2 <- gsub("^0","", df$sample_id)
+
+df$TME[df$sample_id2 %in% TME_info$`Patient ID`] <- TME_info$primary_immune_subtype
+```
+
+```{r}
+df2 <- df1 %>% select(c(5,7)) %>% group_by(sample_id) %>% count(Alternative.allele
+)
+
+df2$sample_id2 <- gsub("^0","", df2$sample_id)
+
+df2$TME[df2$sample_id2 %in% TME_info$`Patient ID`] <- TME_info$primary_immune_subtype
+```
+
+```{r}
+
+TME.info.output <- createWorkbook()
+
+addWorksheet(TME.info.output, "Total_SV_TME")
+writeData(TME.info.output, sheet = "Total_SV_TME", df)
+
+# Add the probe flag TME info to the output file
+addWorksheet(TME.info.output, "Each_SV_TME")
+writeData(TME.info.output, sheet = "Each_SV_TME", df2)
+
+# Save the TME output file
+saveWorkbook(TME.info.output, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/output_files/TME_SV_info.xlsx", overwrite = TRUE)
+```
+
+
+

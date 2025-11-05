@@ -1,0 +1,270 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+library(readxl)
+library(base)
+library(dplyr)
+library(survival)
+library(survminer)
+library(stringr)
+```
+
+
+```{r, warning=FALSE}
+
+file1 <- read_excel("~/Anjali_data/CNV_data/Step_13/input_files/COTC021, 026 and 030 Demographics and NAS 11-20-24.xlsx", sheet = 1) # 021 & 022
+###########3
+df1 = data.frame(
+Sample_id = file1$`Patient ID...25`,
+DFI = file1$`DFI (sx to off study)`,
+DFI_censor = file1$DFI_censor,
+Surv = file1$`Survival (days from sx)`,
+Surv_censor = file1$Surv_censor,
+TME_subtype = file1$`TME Subtype`)
+
+df1$Sample_id <- gsub("^0","", (df1$Sample_id))
+```
+
+
+```{r}
+
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids$cluster <- "Without myc mutation"
+
+myc_genes_sample <- data.frame(Sample_id =c(
+"201","633","1016","312","725","1006","704","1703","613","1412","708","1410","1015","209","616","512","627","2310","215","722","640","327","203","1805","227","1103","310","706","1022", "602","718"))
+
+#802,904,723(with negative log2 ratio)
+
+myc_genes_sample$Sample_id <- gsub("^0","", (myc_genes_sample$Sample_id))
+
+ids$cluster <- ifelse(ids$V1 %in% myc_genes_sample$Sample_id, "MYC-amplified", "MYC-Unamplified")
+
+```
+
+
+```{r}
+
+merged_data <- merge(ids, df1, by.x = "V1", by.y = "Sample_id", all.x = TRUE)
+
+write.csv(merged_data,"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/survival_TME_analysis/deep55_myc_metadata.csv")
+```
+
+
+
+
+
+```{r}
+
+
+merged_data1 <- merged_data
+
+merged_data1$cluster <- "all"
+
+merged_data <- rbind(merged_data, merged_data1)
+
+
+# Fit survival data using the Kaplan-Meier method
+
+surv_object2 <- Surv(time = as.numeric(merged_data$Surv),
+                    event = as.numeric(merged_data$Surv_censor)
+                    )
+
+
+# Examine prdictive value of residual disease status
+fit2 <- survfit(surv_object2 ~ cluster, data = merged_data)
+
+p <- ggsurvplot(fit2, data = merged_data,
+                  legend.title = "",
+                 legend = "bottom",
+                  conf.int =F,
+                  pval = F,
+                  risk.table = F,
+               #   tables.height = 0.2,
+                  tables.theme = theme_cleantable(),
+                  risk.table.y.text = FALSE,
+               #   surv.median.line = "hv", 
+              #   pval.coord = c(0, 0.03),
+              linetype = c( "dashed","solid","solid"),
+                 palette = c("black","#165459","#ca6510"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("DFI (sx to off study)")
+
+p
+
+#pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/survival_TME_analysis/deep55_myc_survival_KM_plot_withall_samples.pdf", height = 5,width = 6, bg = "white")
+p
+
+dev.off()
+
+```
+
+
+
+```{r}
+
+# pavl 
+# all   MYC-amplified MYC-Unamplified 
+# 55              31              24 
+ 
+# MYC-amplified vs MYC-Unamplified 
+
+merged_data_subset <- merged_data %>% filter(cluster != "all")
+merged_data_subset$amp_vs_unamp <- ifelse(merged_data_subset$cluster == "MYC-amplified", "MYC-amplified", "MYC-Unamplified")
+merged_data_subset$amp_vs_unamp <- factor(merged_data_subset$amp_vs_unamp)
+# Fit survival data using the Kaplan-Meier method
+surv_object1 <- Surv(time = as.numeric(merged_data_subset$Surv),
+                    event = as.numeric(merged_data_subset$Surv_censor)
+                    )
+cox_model_1_2 <- coxph(surv_object1 ~ amp_vs_unamp, data = merged_data_subset)
+pval1 <- summary(cox_model_1_2)$coefficient[,5]
+
+pval1
+
+#MYC-amplified vs all
+merged_data_subset <- merged_data %>% filter(cluster != "MYC-Unamplified")
+merged_data_subset$amp_vs_all <- ifelse(merged_data_subset$cluster == "MYC-amplified", "MYC-amplified", "all")
+merged_data_subset$amp_vs_all <- factor(merged_data_subset$amp_vs_all)
+# Fit survival data using the Kaplan-Meier method
+surv_object1 <- Surv(time = as.numeric(merged_data_subset$Surv),
+                    event = as.numeric(merged_data_subset$Surv_censor)
+                    )
+cox_model_amp_all <- coxph(surv_object1 ~ amp_vs_all, data = merged_data_subset)
+pval2 <- summary(cox_model_amp_all)$coefficient[,5]
+
+pval2
+
+#MYC-Unamplified vs all
+merged_data_subset <- merged_data %>% filter(cluster != "MYC-amplified")
+merged_data_subset$unamp_vs_all <- ifelse(merged_data_subset$cluster == "MYC-Unamplified", "MYC-Unamplified", "all")
+merged_data_subset$unamp_vs_all <- factor(merged_data_subset$unamp_vs_all)
+# Fit survival data using the Kaplan-Meier method
+surv_object1 <- Surv(time = as.numeric(merged_data_subset$Surv),
+                    event = as.numeric(merged_data_subset$Surv_censor)
+                    )
+cox_model_unamp_all <- coxph(surv_object1 ~ unamp_vs_all, data = merged_data_subset)
+pval3 <- summary(cox_model_unamp_all)$coefficient[,5]
+
+pval3
+```
+
+
+
+
+
+```{r}
+
+# Fit survival data using the Kaplan-Meier method
+surv_object1 <- Surv(time = as.numeric(merged_data$DFI), 
+                      event = as.numeric(merged_data$DFI_censor)
+                    )
+surv_object2 <- Surv(time = as.numeric(merged_data$Surv),
+                    event = as.numeric(merged_data$Surv_censor)
+                    )
+
+
+# Examine prdictive value of residual disease status
+fit1 <- survfit(surv_object1 ~ cluster, data = merged_data)
+
+library(ggprism)
+
+p1 <- ggsurvplot(fit1, data = merged_data,
+                  legend.title = "",
+                 legend = "bottom",
+                  conf.int = T,
+                  pval = TRUE,
+                  risk.table = F,
+                  tables.height = 0.2,
+                  tables.theme = theme_cleantable(),
+                 surv.median.line = "hv", # Specify median survival
+                  risk.table.y.text = FALSE,
+                 pval.coord = c(0, 0.03),
+                 palette = c("#165459","#ca6510"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("DFI (sx to off study)") 
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/survival_TME_analysis/deep55_myc_dfi_KM_plot.pdf", height = 5,width = 6, bg = "white")
+p1
+
+dev.off()
+
+# Examine prdictive value of residual disease status
+fit2 <- survfit(surv_object2 ~ cluster, data = merged_data)
+
+p2 <- ggsurvplot(fit2, data = merged_data,
+                  legend.title = "",
+                 legend = "bottom",
+                  conf.int = T,
+                  pval = TRUE,
+                  risk.table = F,
+                  tables.height = 0.2,
+                  tables.theme = theme_cleantable(),
+                   surv.median.line = "hv", # Specify median survival
+                  risk.table.y.text = F,
+                 pval.coord = c(0, 0.03),
+                 palette = c("#165459","#ca6510"),
+                  ggtheme = theme(text = element_text(size = 24)) + theme_bw() # Change ggplot2 theme
+) + xlab("Survival (days from sx)")
+
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/survival_TME_analysis/deep55_myc_survival_KM_plot.pdf", height = 5,width = 6, bg = "white")
+p2
+
+dev.off()
+
+```
+
+
+
+```{r}
+# TME subtype
+
+ p3 <- table(merged_data$cluster, merged_data$TME_subtype) %>%  as.data.frame() %>%  group_by(Var1) %>% mutate(frac = Freq / sum(Freq)) %>% ungroup() %>% ggplot(aes(x = Var2, y = Var1, fill = frac))+  geom_tile() +
+            scale_fill_distiller(palette = "Reds", direction = 1) +
+            labs(title = "") +
+            coord_fixed() +
+            geom_tile(color = "black", lwd = 1) +
+            theme(text = element_text(size = 20, face = "bold")) +
+            xlab("TME states") +
+            ylab("Clusters")+ggtitle("")+
+            theme(axis.text.x = element_text(angle = 45, hjust = 0.5, vjust = 0.5))+coord_flip()
+
+pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/survival_TME_analysis/deep55_TEM_myc_plot.pdf", height = 5,width = 5)
+
+p3
+dev.off()
+```
+
+
+
+```{r}
+#paired comparison
+
+df <- table(merged_data$cluster, merged_data$TME_subtype) %>%  as.data.frame() %>%  group_by(Var1) %>% mutate(frac = Freq / sum(Freq)) %>% ungroup()
+
+# Create boxplots with p-values
+p <- ggplot(df, aes(x = Var1, y = frac, fill = Var1)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.7) + 
+  geom_jitter(width = 0.2, size = 0.5, alpha = 0.6) + 
+  facet_wrap(~ Var2, scales = "free_y") +
+  labs(title = "Comparison", 
+       x = "", 
+       y = "fraction") +
+  theme_minimal(base_size = 14) +
+   scale_fill_manual(values = c("MYC-amplified" = "steelblue", "MYC-Unamplified" = "tomato")) + 
+  theme(axis.title = element_text(face = "bold"),
+        plot.title = element_text(size = 12, face = "bold"),
+        axis.text.x=element_blank())+
+ stat_compare_means(aes(label = format(p.format, scientific = TRUE)), method = "wilcox.test",label = "p.format", 
+    label.sep = " = ") 
+
+p
+```
+

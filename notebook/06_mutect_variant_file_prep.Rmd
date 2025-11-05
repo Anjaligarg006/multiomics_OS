@@ -1,0 +1,19 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+
+file1 <- read.csv("~/Anjali_data/Methylation_project/step_2/sequence_report.tsv", sep = "\t")
+
+file1 <- file1[grepl("^NC_",file1$RefSeq.seq.accession),]
+
+file_run <- paste0("zless 28ChromiumDogs.filtered.b614.simple.NoMishcka.vcf.gz | ","sed ",paste0("-e s/<",file1$UCSC.style.name,">/", file1$RefSeq.seq.accession,"/g", collapse = " ")," > 28ChromiumDogs.filtered.b614.simple.NoMishcka_ed.vcf")
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/change_chr_name.sh")
+
+```
+

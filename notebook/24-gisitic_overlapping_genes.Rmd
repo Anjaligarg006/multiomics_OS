@@ -1,0 +1,50 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+library(readxl)
+
+file <- read_excel("~/Anjali_data/CNV_data/Step_8/gistic_22/deep_55_gatkcnv/del_genes.xlsx", sheet = "Sheet 1 - del_genes.conf_99", col_names = F)
+colnames(file) <- paste0("V",1:17)
+
+#file <- read_excel("~/Anjali_data/CNV_data/Step_8/gistic_22/deep_55_gatkcnv/amp_genes.xlsx", sheet = "Sheet 1 - amp_genes.conf_99", col_names = F)
+#colnames(file) <- paste0("V",1:19)
+
+file %>% pivot_longer(!V1, names_to = "entry", values_to = "count")
+
+df <- t(as.data.frame(file))
+colnames(df)<- df[1,]
+df <- df[-1,]
+
+df <- as.data.frame(as.matrix(df))
+df$`genes in wide peak` <- gsub("\r\n",",",df$`genes in wide peak`)
+
+#write.csv(df,"~/Anjali_data/CNV_data/Step_8/gistic_22/deep_55_gatkcnv/55_deep_amp_gistic.csv", row.names = F)
+
+write.csv(df,"~/Anjali_data/CNV_data/Step_8/gistic_22/deep_55_gatkcnv/55_deep_del_gistic.csv", row.names = F)
+```
+
+```{r}
+marker_genes <- read.delim("~/Anjali_data/CNV_data/Step_11/input_files/osteosarcoma_gene.txt", header = F)
+```
+
+
+```{r}
+# Extract genes from the 'genes in wide peak' column and split them into individual elements
+genes_in_wide_peak <- unlist(strsplit(df$`genes in wide peak`, ","))
+
+# Find the intersection of marker_genes and genes_in_wide_peak
+common_genes <- intersect(marker_genes$V1, genes_in_wide_peak)
+
+# Print the list of common genes
+print(common_genes)
+
+#[1] "AURKA" "AKT1"  "CCND3" "CDK12" "MYC"  = amp genes
+#[1] "CDKN2B" "DLG2"   "SETD2"  "ATR"    "BARD1"  "BRIP1"  "CDK12"  "FANCL"  "FBXW7"  "PIK3R1" "RAD51D" "RET"  = del genes
+```
+

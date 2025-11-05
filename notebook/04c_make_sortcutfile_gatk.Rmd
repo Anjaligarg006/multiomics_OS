@@ -1,0 +1,88 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+```{r}
+# SNP unzip chr file 
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+file_run <- lapply(1:length(chr_name), function(x){
+  paste0( "zcat ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_",chr_name[x],".ed.vcf.gz"),
+paste0(" > /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_",chr_name[x],".ed.vcf")
+)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/idog_snp1.sh")
+```
+
+
+
+```{r}
+# step 1 
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+file_run <- lapply(1:length(chr_name), function(x){
+  paste0(
+"bcftools view /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/AutoAndXPAR.nonSNPs.filter.vcf.gz --regions ", chr_name[x]," -o ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_",chr_name[x],".vcf.gz -Oz")
+)
+  
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/indel_datafile1.sh")
+
+```
+
+```{r}
+# step 2 rename the chr
+
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+file_run <- lapply(1:length(chr_name), function(x){
+  paste0(
+"bcftools annotate --rename-chrs /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/sequence_report_ed2.txt "," -o ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_",chr_name[x],".ed.vcf.gz -Oz "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_",chr_name[x],".vcf.gz ")
+)
+  })
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/indel_datafile2.sh")
+```
+
+```{r}
+# step 3 concate the chrs
+
+# merge chr vcf file
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+indel_list <- lapply(1:length(chr_name), function(x){
+indel_list  <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_",chr_name[x],".ed.vcf.gz")
+return(indel_list)
+})
+
+file_run <- paste0("bcftools concat " , paste0(unlist(indel_list), collapse = " "), paste0(" -Oz -o /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_concat.vcf.gz ")
+)
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/indel_datafile3.sh")
+```
+
+
+```{r}
+
+# step 3 concate the chrs
+
+# merge chr vcf file
+chr_name <- c(paste0("chr",c(1:38,"X")))
+
+indel_list <- lapply(1:length(chr_name), function(x){
+indel_list  <- paste0("tabix -p vcf  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_",chr_name[x],".ed.vcf.gz")
+return(indel_list)
+})
+
+writeLines(unlist(indel_list), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/indel_datafile4.sh")
+```
+

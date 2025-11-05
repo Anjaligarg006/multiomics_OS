@@ -1,0 +1,115 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+library(dplyr)
+library(readxl)
+```
+
+
+
+```{r}
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids <- sprintf("%04d", as.numeric(ids$V1))
+sample_dirs <- list.dirs("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2")
+sample_dirs<- sample_dirs[grep("extra", sample_dirs, invert =T)]
+
+sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2", recursive = T, full.names = T, pattern = "bam$")
+sample_list<- sample_list[grep("extra|chr", sample_list, invert =T)]
+sample_list <- sample_list[grep("reheadered", sample_list)]
+
+
+chr_list <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/chr_list.txt", header = F)
+
+```
+
+
+
+
+```{r}
+
+file_run <- lapply(1:length(ids), function(x){
+  
+output_file <- gsub(".bam",".wig",basename(sample_list[grepl(ids[x], sample_list)]))
+  
+run <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/hmmcopy_utils/bin/readCounter -w 1000000 --quality 20 --chromosome \"",paste0("chr",chr_list$V2, collapse = ","), "\" " ,sample_list[grepl(ids[x], sample_list)], " > ", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/input_file/",output_file))
+return(run)      
+})
+
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/ichore_wigfile_1.sh")
+              
+```
+
+
+```{r}
+
+
+normal_sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/input_file", full.names = T, pattern = "Normal", ignore.case = T)
+
+tumor_sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/input_file", full.names = T, pattern = "tum", ignore.case = T)
+
+writeLines(normal_sample_list, "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/input_file/normal_sample_list.txt")
+
+```
+
+
+```{r}
+# make gc file
+
+file_run1 <- paste0(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/hmmcopy_utils/bin/gcCounter -w 1000000 -c "), paste0("chr",chr_list$V2, collapse = ","), paste0(" /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/canFam4.fa > /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/canFam4.gc.1K.wig"))
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/ichore_wigfile_2.sh")
+
+
+# make map file
+
+file_run1 <- paste0(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/hmmcopy_utils/bin/mapCounter -w 1000000 -c "), paste0("chr",chr_list$V2, collapse = ","), paste0(" /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/canFam4_map.bw > /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/canFam4.map.1K.wig"))
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/ichore_wigfile_3.sh")
+
+```
+
+
+
+```{r}
+
+
+file_run2 <- paste0(" Rscript /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/ichorCNA/scripts/createPanelOfNormals.R --filelist /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/input_file/normal_sample_list.txt --gcWig /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/canFam4.gc.1K.wig --mapWig /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/canFam4.map.1K.wig --centromere /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/sorted_centromere.bed --genomeStyle=UCSC --chrs \"c(1:38,\"X\")\" ", "--chrNormalize  \"c(1:38,\"X\")\" --outfile /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/output_file/pon_deep_55samples")
+   
+
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/ichore_wigfile_4.sh")
+
+
+```
+
+
+
+```{r}
+create_dir <- lapply(1:length(ids), function(x){
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/output_file/",ids[x]))
+})
+```
+
+
+```{r}
+# run ichorCNA
+file_run3 <- lapply(1:length(ids), function(x){
+  
+run1 <- paste0("Rscript /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/ichorCNA/scripts/runIchorCNA.R --id ",ids[x], " --WIG " , tumor_sample_list[grep(ids[x],tumor_sample_list)], " --ploidy \"c(2,3)\" --normal \"c(0.5,0.6,0.7,0.8,0.9)\" --maxCN 5 ",
+" --gcWig /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/canFam4.gc.1K.wig --mapWig /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/canFam4.map.1K.wig --normalPanel /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/output_file/pon_deep_55samples_median.rds --genomeBuild UU_Cfam_GSD_1.0 --chrNormalize  \"c(1:38,\"X\")\" --centromere /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/reference_file/sorted_centromere.bed --genomeStyle=UCSC --includeHOMD False  --chrs  \"c(1:38,\"X\")\" --chrTrain \"c(1:38)\" --estimateNormal True --estimatePloidy True --estimateScPrevalence True --scStates \"c(1,3)\" --txnE 0.9999 --txnStrength 10000" ," --outDir /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/ichorCNA_data/output_file/",ids[x])
+
+return(run1)
+
+})
+
+writeLines(unlist(file_run3), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/ichore_wigfile_5.sh")
+
+
+```
+

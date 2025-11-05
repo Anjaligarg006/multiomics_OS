@@ -1,0 +1,98 @@
+Jai Babe Di
+
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+library(dplyr)
+```
+
+```{r}
+
+ids <- read.delim("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2/55_samples.txt", header = F, stringsAsFactors = T)
+ids <- sprintf("%04d", as.numeric(ids$V1))
+sample_dirs <- list.dirs("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2")
+sample_dirs<- sample_dirs[grep("extra", sample_dirs, invert =T)]
+
+sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/Analysis_H3JGJDSX2", recursive = T, full.names = T, pattern = "bam$")
+
+sample_list<- sample_list[grep("prim_chr", sample_list)]
+
+```
+
+
+
+
+
+```{r}
+# to run https://ftp.eenet.ee/pub/cran/web/packages/sequenza/vignettes/sequenza.html
+
+create_dir <- lapply(1:length(ids), function(x){
+  
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sequenza_ploidy/",ids[x]))
+
+})
+
+file_run <- lapply(1:length(ids), function(x) {
+
+paste0("sequenza-utils bam2seqz -n ", sample_list[grepl(ids[x], sample_list)][1]," -t ",sample_list[grepl(ids[x], sample_list)][2]," --fasta /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sequenza_ploidy/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic_prim_chr.fa -gc /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sequenza_ploidy/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic_prim_chr.wig.gz -o ", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sequenza_ploidy/",ids[x],"/",ids[x],"_out.seqz.gz")
+
+)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/sequenza_A.sh")
+
+```
+
+```{r}
+
+#    Post-process by binning the original seqz file:
+
+file_run1 <- lapply(1:length(ids), function(x) {
+
+paste0("sequenza-utils seqz_binning --seqz ", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sequenza_ploidy/",ids[x],"/",ids[x],"_out.seqz.gz"), " -w 50 -o ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sequenza_ploidy/",ids[x],"/",ids[x],"_out_small.seqz.gz")
+
+)
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/sequenza_B.sh")
+```
+
+
+
+
+```{r}
+library(sequenza)
+data.file <-  "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sequenza_ploidy/2310/2310_out_small.seqz.gz"
+
+#data.file <-  system.file("extdata", "example.seqz.txt.gz", package = "sequenza")
+
+test <- sequenza.extract(data.file, verbose = FALSE, )
+
+CP <- sequenza.fit(test)
+
+sequenza.results(sequenza.extract = test,
+    cp.table = CP, sample.id = "Test",
+    out.dir="TEST")
+
+```
+
+```{r}
+library(ASCAT)
+setwd("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_5")
+ascat.bc = ascat.loadData("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_5/Tumor_LogR.txt", "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_5/Tumor_BAF.txt", "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_5/Germline_BAF.txt", "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_5/Germline_LogR.txt")
+ascat.plotRawData(ascat.bc)
+ascat.bc = ascat.aspcf(ascat.bc)
+ascat.plotSegmentedData(ascat.bc)
+ascat.output = ascat.runAscat(ascat.bc)
+```
+
+
+
+

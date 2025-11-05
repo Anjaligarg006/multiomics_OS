@@ -1,0 +1,138 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+```{r}
+set.seed(1234)
+library(GenomicRanges)
+library(rtracklayer)
+library(Biostrings)
+library(GenomicRanges)
+library(tidyverse)
+library(viridis)
+library("biomaRt")
+```
+
+```{r}
+gtf_file <- "/data/COP_LeBlanc/Anjali_data/Methylation_project/step_4/canFam4_ref/canFam4.ncbiRefSeq.gtf.gz"
+annotations <- import(gtf_file)
+```
+
+
+```{r}
+sample_list2 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_12", recursive = T, full.names = T, pattern = "bam$")
+
+sample_list2 <- sample_list2[grep("reheadered", sample_list2, invert =T)]
+
+# control cellline
+normal_cellline <- sample_list2[grep("CnOb",sample_list2)]
+# tumor cellline
+tumor_cellline  <- sample_list2[grep("CnOb",sample_list2, invert = T)]
+
+#sample ids
+tum_ids<- gsub(".bam","",basename(tumor_cellline))
+norm_ids<- gsub(".bam","",basename(normal_cellline))
+
+seq_info <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/sequence_report.tsv")
+```
+
+
+```{r}
+file_run <- lapply(1:length(tum_ids), function(x) {
+
+  # Construct the file path
+  file_path <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",
+                      tum_ids[x],"/",tum_ids[x],"_somatic_filter.txt")
+  
+  # Check if the file is empty based on its size.
+  
+  if (file.info(file_path)$size == 0) {
+    message("File is blank. Skipping: ", file_path)
+    return(NULL)
+  }
+  
+  sv_info <- read.delim(file_path, header = FALSE, sep = ",")
+  
+  if (nrow(sv_info) == 0) {
+    message("File read but no data found. Skipping: ", file_path)
+    return(NULL)
+  }
+  
+  # Process the data
+  df <- merge(sv_info, seq_info, by.x = "V1", by.y = "RefSeq.seq.accession", all.x = TRUE)
+  
+  # Subset and rename columns as needed
+  df <- df[, c(16, 1:4)]
+  colnames(df) <- c("Chromosome", "RefseqID", "Chr position", "Reference allele", "Alternative allele")
+  
+  df$gene <- "gene"
+  
+  # For each row, find overlapping genes
+  genes <- sapply(1:nrow(df), function(y) {
+    mutation <- GRanges(
+      seqnames = df$Chromosome[y],
+      ranges   = IRanges(start = df$`Chr position`[y],
+                         end   = df$`Chr position`[y]),
+      name = "Mutation"
+    )
+    
+    overlaps <- findOverlaps(mutation, annotations)
+    overlapping_genes <- paste0(unique(annotations$gene_name[subjectHits(overlaps)]), collapse = ",")
+    
+    if (is.na(overlapping_genes) || overlapping_genes == "") {
+      overlapping_genes <- ""
+    }
+    
+    return(overlapping_genes)
+  })
+  
+
+  df$gene <- genes
+  
+ 
+  df <- data.frame(lapply(df, as.character), stringsAsFactors = FALSE)
+  
+  
+  file_save <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/", tum_ids[x],"/",tum_ids[x],"_somatic_filter_ed.txt")
+  
+  write.csv(df, file_save, row.names = FALSE)
+  
+ message(paste0(tum_ids[x]," done.."))
+})
+```
+
+
+```{r}
+
+file_path <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline", recursive = T, full.names = T, pattern = "somatic_filter_ed.txt$")
+ 
+file_run <- lapply(1:length(file_path), function(x) {
+  file <- read.csv(file_path[x])
+  file$sample_id <- gsub("_somatic_filter_ed.txt","",basename(file_path[x]))
+  return(file)
+  })
+
+df <- do.call("rbind", file_run)
+
+write.csv(df,"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/output_files/delly_count_K9.csv")
+```
+
+
+```{r}
+gene_count <- read.csv("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/output_files/delly_count_K9.csv")
+
+file1_split <- gene_count %>%
+  mutate(gene = str_split(gene, ",")) %>%      
+  unnest(gene)  
+file1_split <- file1_split[file1_split$gene != "",]
+
+#file1_split <- file1_split[,c(6,7,8)] %>%unique() 
+#%>% count(gene) %>% View()
+#%>% order(decreasing = TRUE)
+
+write.csv(file1_split[-1],"~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/output_files/delly_count_K9.csv")
+```
+
+

@@ -1,0 +1,373 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r, warning=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(stringr)
+library(colorRamps)
+library(ComplexHeatmap)
+library(RColorBrewer)
+library(colorRamp2)
+library(Polychrome)
+library(data.table)
+library(viridis)
+library(readxl)
+setwd("~/Anjali_data/CNV_data/Step_15/")
+```
+
+
+```{r}
+# load files
+
+file1 <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/input_file/gatk_cnv_annoated_seg2.csv", header = T, sep = ",")
+
+#https://www.mycancergenome.org/content/disease/osteosarcoma/
+file2 <- read.delim("~/Anjali_data/CNV_data/Step_11/input_files/osteosarcoma_gene.txt", header = F)
+#file2 <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/fellow_meeting/top21_gene_list.txt", header = F)
+
+file3 <- read_excel("~/Anjali_data/CNV_data/Step_15/Input_files/COTC021, 026 and 030 Demographics and NAS 11-26-24.xlsx", sheet = "COTC021 22")
+```
+
+
+
+```{r}
+# file for gistic.2.0 (https://github.com/sbamin/canine_gistic2)
+
+#file1 <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/output_files/32_k9cellline_gatk_cnv_annoated_seg_withfilter.csv", header = T, sep = ",")
+
+#df<- data.frame(file1$sample_id, gsub("chr","",file1$seqnames), file1$start, file1$end, file1$mean_log2, file1$call)
+#df<- df[!df$gsub..chr.......file1.seqnames. == 35,]
+#write.table(df, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/output_files/32_k9cellline_gatk_gistic.csv", col.names = F, quote = F, sep = "\t", row.names = F)
+```
+
+
+
+
+
+
+```{r, warning=FALSE}
+# MRE11A 
+# Split the genes in file1$gene into individual gene names
+file1_split <- file1 %>%
+  mutate(gene = str_split(gene_name, ";")) %>%      
+  unnest(gene)                                 
+
+result <- file1_split %>%
+  filter(gene %in% file2$V1) 
+
+
+# Now, filter rows where gene matches any value in file2$V1
+result <- file1_split %>%
+  dplyr::filter(gene %in% file2$V1) %>% 
+  dplyr::select("sample_id", "calls", "gene")%>% unique() %>%
+  pivot_wider(names_from = "sample_id", values_from = "calls")
+rownames(result) <- result$gene
+
+# Apply mean to each element in the column some of genes in sapmle have multiple seg value henceforth I took mean of all
+result_mean <- as.data.frame(lapply(result, function(column) {
+  sapply(column, mean)  
+}))
+
+result_mean <- result_mean[-1]
+colnames(result_mean) <- gsub("^X","", colnames(result_mean))
+#colnames(result_mean) <- gsub("_[A-C].cns","", colnames(result_mean))
+
+#https://www.nature.com/articles/s41598-020-57942-7
+result_mean[result_mean >0 & result_mean < 0.2] <- ""
+result_mean[result_mean < 0 & result_mean < -0.2] <- ""
+#result_mean[result_mean >0 & result_mean < 0.4] <- ""
+#result_mean[result_mean < 0 & result_mean < -0.9] <- ""
+
+
+```
+
+
+
+```{r}
+#result_mean[result_mean >0 & result_mean < 0.4] <- ""
+#result_mean[result_mean < 0 & result_mean < -0.9] <- ""
+
+result_mean[result_mean != "" & result_mean > 0] <- "AMP"
+result_mean[result_mean != "" & result_mean < 0 ] <- "DEL"
+result_mean[result_mean == 0] <-"" 
+#≤−0.9 and ≥0.4
+
+```
+
+
+```{r}
+result_numeric <- result_mean
+result_numeric[result_numeric == "AMP"] <- 1
+result_numeric[result_numeric == "DEL"] <- -1
+result_numeric[result_numeric == ""] <- NA
+result_numeric[is.na(result_numeric)] <- 0  
+
+# Perform hierarchical clustering on rows and columns
+col_hclust = hclust(dist(t(result_numeric))) 
+row_hclust = hclust(dist(result_numeric))
+
+```
+
+
+```{r}
+
+set.seed(98765)
+annot_file <- file1_split %>%
+  dplyr::filter(gene %in% file2$V1)%>% 
+  dplyr::select("gene", "seqnames")%>% unique()
+
+
+cols = brewer.pal(3, "Set1")[c(1, 2)]
+names(cols) = c("AMP", "DEL")
+
+annot_file <- annot_file[match(rownames(result_mean),annot_file$gene),]
+
+all(rownames(result_mean) == annot_file$gene)
+# build-in color palette
+Glasbey = glasbey.colors(31)
+
+annot_cols = list(
+  "seqnames" = setNames(Glasbey, unique(annot_file$seqnames))
+)
+
+ha = rowAnnotation(chr=annot_file$seqnames,  col = annot_cols, rn = anno_text(annot_file$seqnames, location = 1,rot = 0, just = "right",gp = gpar(fontsize = 12)),show_legend = FALSE)
+#########
+
+annot_file2 <- data.frame("Sample_ID"=colnames(result_mean))
+annot_file2$Sample_ID_ed <- gsub("^0","", annot_file2$Sample_ID)
+
+merge_data <- merge(annot_file2, file3, by.x = "Sample_ID", by.y = "Patient ID...82", all.x = T)
+annot_file2$breed <- merge_data$breed[match(colnames(result_mean), merge_data$Sample_ID)]
+
+#annot_cols2 = list(
+#  "breed" = setNames(Glasbey[c(1:18,20)], c("Poodle","Great Dane","Rottweiler","Saint Bernard","Mixed Breed","Labrador #Retriever","Bernese Mountain Dog","Great Pyrenees","Golden Retriever","Flat-Coated Retriever","Shorthaired #Pointer","Greyhound","Bulldog","Greater Swiss Mountain Dog","Newfoundland","Siberian Husky","Boxer","Catahoula Hound","American #Staffordshire Terrier"))
+#)
+
+
+#ha1 = HeatmapAnnotation(breed=annot_file2$breed,  col = annot_cols2, 
+                      #  rn = anno_text(annot_file2$breed, location = 1,rot = 0, just = "right",gp = gpar(fontsize = 12)),
+ #                     show_legend = T)
+
+
+```
+
+
+```{r}
+# SV
+
+delly_out <- read.csv("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/output_files/delly_count.csv", sep = ",")
+delly_out$sample_id <- as.character(delly_out$sample_id)
+out1 <- table(delly_out$Alternative.allele, delly_out$sample_id)
+out2 <- (apply(out1, 1, function(x) x/sum(x)))
+out2 <- out2[match(colnames(result_mean), rownames(out2)),]
+
+rownames(out2) <- colnames(result_mean)
+out2[is.na(out2)] <- 0
+
+custom_colors1 <- c("DUP" = "#b5d1ae", "DEL" = "#80ae9a", "INV" = "#326b77", "BND" = "#1b485e")
+
+ha1 <- HeatmapAnnotation(SV = anno_barplot(out2,
+    gp = gpar(fill = custom_colors1[colnames(out2)]),bar_width = 1, height = unit(4, "cm")))
+
+
+plot(ha1)
+```
+
+
+```{r}
+# SNVs
+
+file_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV", full.names = T, recursive = T, pattern = ".eff.maf")
+
+conses_out <- lapply(1:length(file_list), function(x){
+  
+  conses_out <- read.csv(file_list[x], sep = "\t", skip = 1)
+  
+  return(conses_out)
+  
+})
+  
+combin_out2 <- do.call(rbind, conses_out)
+combin_out2 <- combin_out2[!combin_out2$IMPACT == "MODIFIER",]
+combin_out2<- combin_out2[grep (",", combin_out2$Consequence, invert = T),] 
+combin_out2$sample_ids <- gsub("^[0-9]+_|_Tumor|_tumol|^0","",combin_out2$Tumor_Sample_Barcode, ignore.case = T)
+combin_out2$sample_ids <- gsub("^0","",combin_out2$sample_ids)
+
+combin_out2<- combin_out2[grep ("start_lost|stop_lost", combin_out2$Consequence, invert = T),] 
+
+#############
+
+outa1 <- table(combin_out2$Consequence, combin_out2$sample_ids)
+outa2 <- (apply(outa1, 1, function(x) x/sum(x)))
+
+outa2 <- outa2[match(colnames(result_mean), rownames(outa2)),]
+
+rownames(outa2) <- colnames(result_mean)
+outa2[is.na(outa2)] <- 0
+
+custom_colors2 <- c("missense_variant" = "#d4d4d4", "splice_acceptor_variant" = "#bababa", "splice_donor_variant" = "#a1a1a1",  "stop_gained"="#7f7f7f", "synonymous_variant"="#262626")
+
+#custom_colors2 <- c("missense_variant" = "#8c510a", "splice_acceptor_variant" = "#f6e8c3", "splice_donor_variant" = "#c7eae5",  "stop_gained"="#5ab4ac", "synonymous_variant"="#01665e")
+
+scale_colour_brewer()
+
+ha2 <- HeatmapAnnotation(SNV = anno_barplot(outa2,
+    gp = gpar(fill = custom_colors2[colnames(outa2)]),bar_width = 1, height = unit(4, "cm")))
+
+
+ha3 <- HeatmapAnnotation(
+    SNV = anno_barplot(outa2,gp = gpar(fill = custom_colors2[colnames(outa2)]),bar_width = 1, height = unit(4, "cm"), annotation_legend_param = list(SNV = list(title = "SNV"))),
+    
+    SV = anno_barplot(out2, gp = gpar(fill = custom_colors1[colnames(out2)]),bar_width = 1, height = unit(4, "cm"))
+    
+    )
+
+lgd1 <- Legend(
+  labels = names(custom_colors2),
+  title = "SNV",
+  legend_gp = gpar(fill = custom_colors2)
+)
+
+lgd2 <- Legend(
+  labels = names(custom_colors1),
+  title = "SV",
+  legend_gp = gpar(fill = custom_colors1)
+)
+
+plot(ha3)
+```
+
+
+```{r}
+delly_out[unique(delly_out$gene) %in% file2$V1,]
+```
+
+
+```{r}
+# Age scale
+setDT(merge_data)
+
+merge_data$age_group = 'none'
+merge_data[,age_group:=ifelse(age < 4, "< 4 year", age_group)]
+merge_data[,age_group:=ifelse(age >= 4 & merge_data$age < 8, "4-8 year", age_group)]
+merge_data[,age_group:=ifelse(age == 8, "4-8 year", age_group)]
+merge_data[,age_group:=ifelse(age > 8, "> 8 years", age_group)]
+merge_data$age_group <- factor(merge_data$age_group, levels=c("< 4 year", "4-8 year", "> 8 years"))
+
+# DFI scale
+
+merge_data$DFI_group = 'none'
+merge_data[,DFI_group:=ifelse(`DFI (sx to off study)` < 90, "< 90 days", DFI_group)]
+merge_data[,DFI_group:=ifelse(`DFI (sx to off study)` >= 90 & merge_data$`DFI (sx to off study)` < 180, "90-180 days", DFI_group)]
+merge_data[,DFI_group:=ifelse(`DFI (sx to off study)` == 180, "90-180 days", DFI_group)]
+merge_data[,DFI_group:=ifelse(`DFI (sx to off study)` > 180, "> 180 days", DFI_group)]
+merge_data$DFI_group <- factor(merge_data$DFI_group, levels=c("< 90 days", "90-180 days", "> 180 days"))
+
+# Tumor location
+merge_data$Tumor_group = merge_data$`Tumor Location`
+
+gsub("Right proximal tibia \\(\\**changed from R prox humerus\\)","tibia", merge_data$Tumor_group) ->merge_data$Tumor_group
+merge_data$Tumor_group[grep("humerus",merge_data$Tumor_group)] <- "humerus"
+
+merge_data$Tumor_group[grep("radius",merge_data$Tumor_group)] <- "radius"
+merge_data$Tumor_group[grep("femur",merge_data$Tumor_group)] <- "femur"
+merge_data$Tumor_group[grep("tibia",merge_data$Tumor_group)] <- "tibia"
+merge_data$Tumor_group[grep("Right distal fibula",merge_data$Tumor_group)] <- "tibia"
+merge_data$Tumor_group <- factor(merge_data$Tumor_group, levels=c("humerus","radius","femur","tibia"))
+
+#ALP 
+merge_data$ALP_group = merge_data$ALP
+merge_data$ALP_group <- ifelse(merge_data$ALP_group == "Normal",0,1)
+
+```
+
+
+```{r}
+source("~/Anjali_data/CNV_data/Step_15/notebook/anno_text_fix.R")
+
+anno <- columnAnnotation(
+   ALP=anno_text_fix(setNames(merge_data$ALP_group, merge_data$Sample_ID_ed)[colnames(result_mean)], 
+                       rot=0, gp = gpar(fontsize = 10), just='center', location=unit(0.5, 'npc'), show_name=T,
+                       height=unit(5, 'mm')),
+  Age = setNames(merge_data$age_group, merge_data$Sample_ID_ed)[colnames(result_mean)],
+  Sex = setNames(merge_data$Sex, merge_data$Sample_ID_ed)[colnames(result_mean)],
+ # Breed = setNames(merge_data$breed, merge_data$Sample_ID_ed)[colnames(result_mean)],
+  TME_subtype = setNames(merge_data$`TME Subtype`, merge_data$Sample_ID_ed)[colnames(result_mean)],
+  Location = setNames(merge_data$Tumor_group, merge_data$Sample_ID_ed)[colnames(result_mean)],
+  DFI = setNames(merge_data$DFI_group, merge_data$Sample_ID_ed)[colnames(result_mean)],
+  na_col='grey',
+  show_annotation_name = TRUE,
+  annotation_name_side = 'left',
+  annotation_name_rot = 0,
+  gp = gpar(col = "white"),
+  col = list(DFI =c('< 90 days'='black', 
+                                '90-180 days'='#f0f0f0', 
+                                '> 180 days'='hotpink3'),
+             Age=c("< 4 year"="#F2E9E3", "4-8 year"="#D3B9A4", "> 8 years"="#AD8360"),
+             Sex=c('Male'='slategray3', 'Female'='palevioletred2'),
+     #        Breed = setNames(Glasbey[c(1:18,20)], c("Poodle","Great Dane","Rottweiler","Saint Bernard","Mixed Breed","Labrador #Retriever","Bernese Mountain Dog","Great Pyrenees","Golden Retriever","Flat-Coated Retriever","Shorthaired #Pointer","Greyhound","Bulldog","Greater Swiss Mountain Dog","Newfoundland","Siberian Husky","Boxer","Catahoula Hound","American #Staffordshire Terrier")),
+                      `TME Subtype`=c('ID'='forestgreen', 'IE'='sandybrown', 'IE-ECM'='red3'),
+                     Location =c("humerus"='#ffc900', "radius"='#ff9500', "femur"='#a0c7f3', "tibia" = '#0067aa')
+                     ))
+```
+
+
+
+```{r}
+           alter_fun = list(
+             background = alter_graphic("rect", width = 0.9, height = 0.9, fill = "#FFFFFF", col = "black"),
+             AMP = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["AMP"]),
+             DEL = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["DEL"])
+           )
+```
+
+
+
+```{r}
+n_donors <- ncol(result_mean)
+
+right_anno <- rowAnnotation(N=anno_text_fix(sapply(apply(result_mean, 1, function(x) sum(nchar(x)>0)), 
+                                                   function(x) sprintf("%.0f%% (%.0f)", 100*x/n_donors, x)), 
+                                              rot=0, just='left', location=unit(0, 'npc'), show_name=F,
+                                              height=unit(5, 'mm'), which='row'))
+
+op <- oncoPrint(result_mean, alter_fun=alter_fun, col=cols, bottom_annotation=anno, top_annotation = ha3,
+                show_column_names=T, left_annotation = ha, 
+                show_heatmap_legend=T, row_names_side='left', show_pct = F, pct_gp = gpar(fontsize = 12),
+                column_gap = unit(2, "mm"), row_gap = unit(5, "mm"), alter_fun_is_vectorized = FALSE)
+
+ComplexHeatmap::draw(op, merge_legend = TRUE, heatmap_legend_side = "bottom", annotation_legend_side = "bottom",annotation_legend_list = list(lgd1, lgd2))
+
+
+pdf('/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/plots/55_gatk_cnv_annoated_seg4.pdf', width=16, height=18)
+#pdf('/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/plots/top21_genes_55gatk.pdf', width=12, height=10)
+ComplexHeatmap::draw(op, merge_legend = TRUE, heatmap_legend_side = "bottom",annotation_legend_side = "bottom",annotation_legend_list = list(lgd1, lgd2))
+dev.off()
+
+```
+
+
+```{r}
+# count the marker gene data:
+counts <- data.frame(
+  Gene = rownames(result_mean),
+  AMP_Count = apply(result_mean, 1, function(x) sum(x == "AMP", na.rm = TRUE)),
+  AMP_percent = apply(result_mean, 1, function(x) sum(x == "AMP", na.rm = TRUE)/length(x)*100),
+  DEL_Count = apply(result_mean, 1, function(x) sum(x == "DEL", na.rm = TRUE)),
+  DEL_percent = apply(result_mean, 1, function(x) sum(x == "DEL", na.rm = TRUE)/length(x)*100)
+)
+counts1 <- merge(file2, counts, by.x = "V1", by.y = "Gene", all.x = TRUE)
+
+#write.csv(counts1,"/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_3/output_file/deep_55_genes_stats.csv", quote = F, row.names = F)
+```
+
+
+

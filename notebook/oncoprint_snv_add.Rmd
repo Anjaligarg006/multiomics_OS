@@ -1,0 +1,105 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+mat = read.table(textConnection(
+"s1,s2,s3
+g1,snv;indel,snv,indel
+g2,,snv;indel,snv
+g3,snv,,indel;snv"), row.names = 1, header = TRUE, sep = ",", stringsAsFactors = FALSE)
+mat = as.matrix(mat)
+mat
+```
+
+```{r}
+get_type_fun = function(x) strsplit(x, ";")[[1]]
+get_type_fun(mat[1, 1])
+
+
+get_type_fun(mat[1, 2])
+
+    alter_fun = list(
+        snv = function(x, y, w, h) grid.rect(x, y, w*0.9, h*0.9, 
+            gp = gpar(fill = col["snv"], col = NA)),
+        indel = function(x, y, w, h) grid.rect(x, y, w*0.9, h*0.4, 
+            gp = gpar(fill = col["indel"], col = NA))
+    )
+```
+
+```{r}
+m = matrix(runif(3*4), nc = 4)
+m = t(apply(m, 1, function(x) x/sum(x)))
+ha = HeatmapAnnotation(foo = anno_barplot(m, gp = gpar(fill = 2:5), 
+    bar_width = 1, height = unit(6, "cm")))
+
+column_ha = HeatmapAnnotation(foo1 = runif(3))
+
+```
+
+
+```{r}
+
+file_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV", full.names = T, recursive = T, pattern = ".eff.maf")
+
+conses_out <- lapply(1:length(file_list), function(x){
+  
+  conses_out <- read.csv(file_list[x], sep = "\t", skip = 1)
+  
+  return(conses_out)
+  
+})
+  
+combin_out2 <- do.call(rbind, conses_out)
+combin_out2 <- combin_out2[!combin_out2$IMPACT == "MODIFIER",]
+combin_out2<- combin_out2[grep (",", combin_out2$Consequence, invert = T),] 
+combin_out2$sample_ids <- gsub("^[0-9]+_|_Tumor|_tumol|^0","",combin_out2$Tumor_Sample_Barcode, ignore.case = T)
+combin_out2$sample_ids <- gsub("^0","",combin_out2$sample_ids)
+
+#############
+
+outa1 <- table(combin_out2$Consequence, combin_out2$sample_ids)
+outa2 <- (apply(outa1, 1, function(x) x/sum(x)))
+
+
+custom_colors <- c("DUP" = "#ffc900", "DEL" = "#ff9500", "INV" = "#a0c7f3", "BND" = "#0067aa")
+
+ha1 <- HeatmapAnnotation(SNV = anno_barplot(outa2,
+    gp = gpar(fill = custom_colors[colnames(outa2)]),
+))
+
+plot(ha1)
+
+```
+
+
+
+```{r}
+delly_out <- read.csv("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/output_files/delly_count.csv", sep = ",")
+delly_out$sample_id <- as.character(delly_out$sample_id)
+out1 <- table(delly_out$Alternative.allele, delly_out$sample_id)
+out2 <- (apply(out1, 1, function(x) x/sum(x)))
+
+
+custom_colors <- c("DUP" = "#ffc900", "DEL" = "#ff9500", "INV" = "#a0c7f3", "BND" = "#0067aa")
+
+ha1 <- HeatmapAnnotation(SV = anno_barplot(out2,
+    gp = gpar(fill = custom_colors[colnames(out2)]),
+))
+
+plot(ha1)
+```
+    bar_width = 1,
+    height = unit(6, "cm")
+
+
+```{r}
+col = c(snv = "red", indel = "blue")
+
+oncoPrint(mat,alter_fun = alter_fun, col = col, top_annotation = ha, show_column_names  = T)
+```
+

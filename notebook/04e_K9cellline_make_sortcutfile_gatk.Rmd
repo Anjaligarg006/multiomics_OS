@@ -1,0 +1,690 @@
+Jai Babe Di
+Jai Guru Maa Ji
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+# canine cellline samples 
+```{r}
+# 32 canine OS cell line sample list
+sample_list2 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_12", recursive = T, full.names = T, pattern = "bam$")
+
+sample_list2 <- sample_list2[grep("reheadered", sample_list2, invert =T)]
+
+# control cellline
+normal_cellline <- sample_list2[grep("CnOb",sample_list2)]
+# tumor cellline
+tumor_cellline  <- sample_list2[grep("CnOb",sample_list2, invert = T)]
+
+#sample ids
+tum_ids<- gsub(".bam","",basename(tumor_cellline))
+norm_ids<- gsub(".bam","",basename(normal_cellline))
+```
+
+
+
+```{r}
+
+file_run2 <- lapply(1:length(sample_list2), function(x){
+  
+output_file <- gsub(".bam","_tumorcounts.hdf5",basename(sample_list2)[x])
+output_file<- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/",output_file)
+
+cmd1 <- paste0("gatk CollectReadCounts -I ",  sample_list2[x], " -L /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_concat.vcf.gz --interval-merging-rule OVERLAPPING_ONLY -O ", output_file)
+
+return(cmd1)
+})
+
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run13.sh")
+```
+
+
+```{r}
+
+# run denoised readcounts
+
+#  32 canine OS sample list
+
+sample_list2 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_12", recursive = T, full.names = T, pattern = "bam$")
+sample_list2 <- sample_list2[grep("reheadered", sample_list2, invert =T)]
+
+
+
+gender_info <- read_excel("/home/garga7/Anjali_data/CNV_data/Step_15/Input_files/K9_OS_cell_line_catalog-04082025.xlsx", sheet = "Sample_info")
+sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline", full.names = T)
+
+# Denoised female tumor read count
+Female_sample_id <- gender_info$Sample_ID[gender_info$Gender == "female"]
+
+Female_T_sample_list <- lapply(1:length(Female_sample_id), function(x){
+  x<- sample_list[grep(Female_sample_id[x], sample_list)]
+  return(x)
+})
+
+# Denoised male tumor read count
+male_sample_id <- gender_info$Sample_ID[gender_info$Gender == "male"]
+
+male_T_sample_list <- lapply(1:length(male_sample_id), function(x){
+  x<- sample_list[grep(male_sample_id[x], sample_list)]
+  return(x)
+})
+
+```
+
+
+
+
+```{r}
+file_run1 <- lapply(1:length(Female_T_sample_list), function(x){
+ 
+out_file <- gsub("_tumorcounts.hdf5","",basename(Female_T_sample_list[[x]]))
+ 
+cmd1 <- paste0("gatk --java-options \"-Xmx60g\" DenoiseReadCounts -I ",  Female_T_sample_list[grepl(Female_T_sample_list[x], Female_T_sample_list)][1], " --count-panel-of-normals /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/Female_pon_normal.hdf5 ",
+paste0(" --standardized-copy-ratios  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts/",out_file,"_F_tumor_clean.standardizedCR.tsv"),
+paste0(" --denoised-copy-ratios /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts/",out_file,"_F_tumor_clean.denoisedCR.tsv"))
+return(cmd1)
+})
+###################
+
+
+
+file_run2 <- lapply(1:length(male_T_sample_list), function(x){
+
+out_file <- gsub("_tumorcounts.hdf5","",basename(male_T_sample_list[[x]]))
+ 
+cmd1 <- paste0("gatk --java-options \"-Xmx60g\" DenoiseReadCounts -I ",  male_T_sample_list[grepl(male_T_sample_list[x], male_T_sample_list)][1], " --count-panel-of-normals /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_2/male_pon_normal.hdf5 ",
+paste0(" --standardized-copy-ratios  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts/",out_file,"_M_tumor_clean.standardizedCR.tsv"),
+paste0(" --denoised-copy-ratios /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts/",out_file,"_M_tumor_clean.denoisedCR.tsv"))
+return(cmd1)
+})
+
+writeLines(unlist(c(file_run1, file_run2)), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run24.sh")
+```
+
+
+```{r}
+# plotdenoisedcopy ratio
+
+
+file_run1 <- lapply(1:length(Female_T_sample_list), function(x){
+
+out_file <- gsub("_tumorcounts.hdf5","",basename(Female_T_sample_list[[x]]))
+  
+cmd1 <- paste0("gatk PlotDenoisedCopyRatios", paste0(" --standardized-copy-ratios  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts/",out_file,"_F_tumor_clean.standardizedCR.tsv"),
+paste0(" --denoised-copy-ratios /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts/",out_file,"_F_tumor_clean.denoisedCR.tsv"),
+" --sequence-dictionary /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.dict --minimum-contig-length 24803098 --output ", 
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/PlotDenoisedCopyRatios/",out_file,"_F_plots/"),
+paste0(" --output-prefix ",out_file,"_F_tumor_clean")
+)
+return(cmd1)
+})
+########################
+
+
+file_run2 <- lapply(1:length(male_T_sample_list), function(x){
+
+out_file <- gsub("_tumorcounts.hdf5","",basename(male_T_sample_list[[x]]))
+  
+cmd1 <- paste0("gatk PlotDenoisedCopyRatios", paste0(" --standardized-copy-ratios  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts/",out_file,"_M_tumor_clean.standardizedCR.tsv"),
+paste0(" --denoised-copy-ratios /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts/",out_file,"_M_tumor_clean.denoisedCR.tsv"),
+" --sequence-dictionary /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.dict --minimum-contig-length 24803098 --output ", 
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/PlotDenoisedCopyRatios/",out_file,"_M_plots/"),
+paste0(" --output-prefix ",out_file,"_M_tumor_clean")
+)
+return(cmd1)
+})
+
+writeLines(unlist(c(file_run1, file_run2)), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run25.sh")
+```
+
+
+```{r}
+#CollectAllelicCounts
+
+
+ids <- gsub(".bam","",basename(sample_list2))
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd <- paste0("gatk --java-options \"-Xmx40g\" CollectAllelicCounts -L ",
+paste0(" /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/dog10k_data/all_indel_concat.vcf.gz"), " -I ",
+sample_list2[grepl(ids[x], sample_list2)][1], " -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa ", 
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/CollectAllelicCounts/",ids[x],"_tumor_clean.allelicCounts.tsv"))
+
+return(cmd)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run26.sh")
+
+```
+
+
+```{r}
+
+# make modelsegment run file - use CnOB as a control cell line
+
+
+denoise_sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts", recursive = T, full.names = T, pattern = "denoisedCR.tsv")
+
+ids <- gsub(".bam","",basename(sample_list2))
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0(paste0("gatk --java-options \"-Xmx80g\" ModelSegments --denoised-copy-ratios "),
+denoise_sample_list[grep(ids[x],denoise_sample_list)],
+paste0(" --allelic-counts /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/CollectAllelicCounts/",ids[x],"_tumor_clean.allelicCounts.tsv"),
+paste0(" --normal-allelic-counts  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/CollectAllelicCounts/3_CnOb_C_tumor_clean.allelicCounts.tsv"), 
+
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/ModelSegments/",ids[x], " --output-prefix ", ids[x]))
+
+return (cmd1)
+})
+
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run27.sh")
+
+
+
+# run callcopyratio segments
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0(paste0("gatk CallCopyRatioSegments --input "),
+               paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/ModelSegments/",ids[x], "/", ids[x],".cr.seg"),
+paste0(" --output /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/CallCopyRatioSegments/", ids[x],".clean.called.seg"))
+
+return (cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run28.sh")
+```
+
+
+
+
+
+```{r}
+
+# make modelsegment run file - use CnOB as a control cell line
+
+
+denoise_sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts", recursive = T, full.names = T, pattern = "denoisedCR.tsv")
+
+ids <- gsub(".bam","",basename(sample_list2))
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0(paste0("gatk --java-options \"-Xmx80g\" ModelSegments --kernel-variance-allele-fraction 0.8 --kernel-variance-copy-ratio 0.8 --number-of-changepoints-penalty-factor 5.0 --denoised-copy-ratios "),
+denoise_sample_list[grep(ids[x],denoise_sample_list)],
+paste0(" --allelic-counts /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/CollectAllelicCounts/",ids[x],"_tumor_clean.allelicCounts.tsv"),
+paste0(" --normal-allelic-counts  /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/CollectAllelicCounts/3_CnOb_C_tumor_clean.allelicCounts.tsv"), 
+
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/ModelSegments_withfilter/",ids[x], " --output-prefix ", ids[x]))
+
+return (cmd1)
+})
+
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run27_withfilter.sh")
+
+
+
+# run callcopyratio segments
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0(paste0("gatk CallCopyRatioSegments --input "),
+               paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/ModelSegments_withfilter/",ids[x], "/", ids[x],".cr.seg"),
+paste0(" --output /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/CallCopyRatioSegments_withfilter/", ids[x],".clean.called.seg"))
+
+return (cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run28_withfilter.sh")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+```{r}
+# plotmodelsegment
+
+
+denoise_sample_list <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/DenoiseReadCounts", recursive = T, full.names = T, pattern = "denoisedCR.tsv")
+
+
+file_run <- lapply(1:length(ids), function(x){
+
+cmd1 <- paste0(paste0("gatk PlotModeledSegments --denoised-copy-ratios "),
+denoise_sample_list[grep(ids[x],denoise_sample_list)], 
+paste0(" --allelic-counts /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/ModelSegments/",ids[x],"/",ids[x],".hets.tsv"),
+paste0(" --segments /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/ModelSegments/",ids[x],"/", ids[x],".modelFinal.seg"), 
+paste0(" --sequence-dictionary /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.dict"),
+paste0(" --minimum-contig-length 24803098 --output "), 
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/gatk_cnv/step_4/32_canine_OS_cellline/PlotModeledSegments"), " --output-prefix ", ids[x])
+
+return (cmd1)
+})
+
+writeLines(unlist(file_run), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/gatkCNV_run29.sh")
+
+```
+
+
+# delly - call
+```{r}
+
+create_dir <- lapply(1:length(tum_ids), function(x){
+  
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x]))
+
+})
+
+file_run1 <- lapply(1:length(tum_ids), function(x) {
+  
+paste0("delly call  -g /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -o ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],".bcf "),tumor_cellline[grepl(tum_ids[x], tumor_cellline)]," ",normal_cellline)
+  
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/delly_call_k9_A.sh")
+
+
+```
+
+
+#delly - merge
+```{r}
+
+cmd1 <- paste0(tum_ids, "\t", "tumor")
+cmd2 <- paste0("3_CnOb_C", "\t", "control")    
+
+commands <- list(cmd1 ,cmd2)
+
+writeLines(unlist(commands), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/k9_sample_list.txt")
+
+
+file_run2 <- lapply(1:length(tum_ids), function(x) {
+
+paste0("delly filter -f somatic -o " ,paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],".pre.bcf "), paste0("-s ~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/k9_sample_list.txt "), paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],".bcf "))
+       
+})
+
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/delly_call_k9_B.sh")
+```
+
+
+
+```{r}
+# delly Re-genotype somatic sites 
+file_run3 <- lapply(1:length(tum_ids), function(x) {
+
+paste0("delly call -g /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -v " ,paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],".pre.bcf "),
+paste0(" -o ", "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_geno.bcf "),
+sample_list2[grepl(tum_ids[x], sample_list2)], " ",normal_cellline)
+})
+
+
+writeLines(unlist(file_run3), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/delly_call_k9_C.sh")
+```
+
+
+```{r}
+# delly Post-filter for somatic SVs 
+file_run4 <- lapply(1:length(tum_ids), function(x) {
+
+paste0("delly filter -f somatic" ,
+paste0(" -o ", "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic.bcf "),
+paste0("-s ~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/k9_sample_list.txt "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_geno.bcf ")
+)
+})
+
+writeLines(unlist(file_run4), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/delly_call_k9_D.sh")
+
+```
+
+```{r}
+#filter 2
+
+file_run5 <- lapply(1:length(tum_ids), function(x) {
+
+a <- paste0("bcftools view -i '(MAPQ >=40) && (PE >= 10) && (SR >= 10)' ",
+  paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic.bcf "),
+paste0("| bcftools query -f '%CHROM,%POS,%REF,%SVTYPE' "),
+paste0(" >","/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/DELLY_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_filter.txt")
+)
+return (as.character(a))
+})
+
+writeLines(unlist(file_run5), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/delly_call_k9_E.sh")
+```
+
+
+#Seurat - SNV
+```{r}
+# to run seurat
+
+create_dir <- lapply(1:length(tum_ids), function(x){
+  
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/canine_cellline/",tum_ids[x]))
+
+})
+
+
+file_run1 <- lapply(1:length(tum_ids), function(x) {
+
+paste0("java -jar /data/garga7/seurat/jar_files/v2.5/Seurat-2.6.jar -T Seurat -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -I:dna_normal ", normal_cellline," -I:dna_tumor ",sample_list2[grepl(tum_ids[x], sample_list2)]," -o "
+       ,paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_variants.vcf")," --both_strands  --allele_metrics --metrics"
+)
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Seurat_sortcut_k9_A.sh")
+```
+
+
+```{r}
+
+file_run2 <- lapply(1:length(tum_ids), function(x) {
+
+paste0("grep -v 'NW_' ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_variants.vcf")," > ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_variants_filter1.vcf"))
+})
+
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Seurat_sortcut_k9_B.sh")
+
+```
+
+
+```{r}
+
+file_run3 <- lapply(1:length(tum_ids), function(x) {
+
+paste0("bcftools filter -O z -i 'FILTER=\"PASS\"' ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_variants_filter1.vcf")," -o ",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_variants_filter2.vcf.gz"), " --threads 1")
+})
+
+writeLines(unlist(file_run3), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Seurat_sortcut_k9_C.sh")
+
+```
+
+
+# mutect2 - call
+```{r}
+
+
+create_dir <- lapply(1:length(tum_ids), function(x){
+  
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x]))
+
+})
+
+#########
+
+
+file_run1 <- lapply(1:length(tum_ids), function(x){
+paste0("gatk Mutect2 -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa -L /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/interval.list -I ", tumor_cellline[grepl(tum_ids[x], tumor_cellline)], 
+paste0(" -pon /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/pon.vcf.gz"),
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_normal_tumor_mutect2.vcf.gz"), " --f1r2-tar-gz ", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_normal_tumor_f1r2.tar.gz"))
+})
+
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/mutectrun_k9_A.sh")
+```
+
+# mutect2 - LearnReadOrientationModel
+```{r}
+
+file_run2 <- lapply(1:length(tum_ids), function(x){
+paste0("gatk  LearnReadOrientationModel -I ", paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_normal_tumor_f1r2.tar.gz"), 
+paste0(" -O ","/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_normal_tumor_read_orient_model.tar.gz"))
+})
+
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/mutectrun_k9_B.sh")
+
+
+```
+
+# mutect2 - GetPileupSummaries
+```{r}
+file_run3 <- lapply(1:length(tum_ids), function(x){
+cmd <- paste0("gatk GetPileupSummaries -I ", sample_list2[grepl(tum_ids[x], sample_list2)]," -V /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_concat.vcf.gz -L /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/variant_data/all_SNP_concat.vcf.gz",
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_tumor_getpileupsummaries.table"))
+
+return(cmd)
+})
+
+writeLines(unlist(file_run3), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/mutectrun_k9_C.sh")
+```
+
+
+# mutect2 -CalculateContamination
+```{r}
+
+file_run4 <- lapply(1:length(tum_ids), function(x){
+cmd1 <- paste0("gatk CalculateContamination -I ", 
+               paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_tumor_getpileupsummaries.table"),paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_calculatecontamination.table"),
+paste0(" -segments /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_segments.table"))       
+return(cmd1)
+})
+
+writeLines(unlist(file_run4), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/mutectrun_k9_D.sh")
+
+```
+
+
+# mutect2 - FilterMutectCalls
+```{r}
+
+file_run5 <- lapply(1:length(tum_ids), function(x){
+cmd1 <- paste0("gatk FilterMutectCalls -R /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fa", 
+paste0(" -V /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_normal_tumor_mutect2.vcf.gz"),
+paste0(" --contamination-table /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_calculatecontamination.table"),
+paste0(" --stats /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_normal_tumor_mutect2.vcf.gz.stats"),
+paste0(" --tumor-segmentation /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_segments.table"),
+paste0(" -O /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_oncefiltered.vcf.gz"))       
+return(cmd1)
+})
+
+writeLines(unlist(file_run5), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/mutectrun_k9_E.sh")
+
+```
+
+
+# mutect2 - filter the PASS variants
+```{r}
+
+file_run6 <- lapply(1:length(tum_ids), function(x){
+cmd1 <- paste0("bcftools view -i '(FILTER=\"PASS\")' ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_oncefiltered.vcf.gz"),
+paste0(" -o /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_secondfiltered.vcf.gz")
+)
+
+return(cmd1)
+})
+
+writeLines(unlist(file_run6), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/mutectrun_k9_F.sh")
+
+```
+
+
+
+# Strelka - Manta -1
+```{r}
+create_dir <- lapply(1:length(tum_ids), function(x){
+  
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Manta_output/canine_cellline/",tum_ids[x]))
+
+})
+
+file_run1 <- lapply(1:length(tum_ids), function(x){
+paste0("configManta.py --normalBam=",normal_cellline,
+       " --tumorBam=", tumor_cellline[grepl(tum_ids[x], tumor_cellline)],
+       " --referenceFasta=/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fna", 
+       " --runDir=",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Manta_output/canine_cellline/",tum_ids[x]))
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Mantasortcut_k9_A.sh")
+
+```
+
+
+# Strelka - Manta -2
+```{r}
+sample_list3 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Manta_output/canine_cellline/", recursive = T, full.names = T, pattern = "runWorkflow.py$")
+
+file_run2 <- lapply(1:length(tum_ids), function(x){
+  
+ paste0(sample_list3[grepl(tum_ids[x], sample_list3)], " -m local -j 4")
+})
+
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Mantasortcut_k9_B.sh")
+```
+
+
+# Strelka - somatic workflow
+```{r}
+
+file_run1 <- lapply(1:length(tum_ids), function(x){
+paste0("configureStrelkaSomaticWorkflow.py --normalBam=",
+       normal_cellline,
+       " --tumorBam=", sample_list2[grepl(tum_ids[x], sample_list2)],
+       " --referenceFasta=/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/canfam4_ref/GCF_011100685.1_UU_Cfam_GSD_1.0_genomic.fna", 
+       " --indelCandidates=",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Manta_output/canine_cellline/",tum_ids[x],"/results/variants/candidateSmallIndels.vcf.gz"),
+       " --runDir=",paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines/",tum_ids[x])
+       )
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Strelka_wd_mantasortcut_k9_A.sh")
+```
+
+# Strelka - run workflow
+```{r}
+sample_list3 <- list.files("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines", recursive = T, full.names = T, pattern = "runWorkflow.py$")
+
+file_run2 <- lapply(1:length(tum_ids), function(x){
+  
+ paste0(sample_list3[grepl(tum_ids[x], sample_list3)], " -m local -j 4")
+})
+writeLines(unlist(file_run2), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Strelka_wd_mantasortcut_k9_B.sh")
+```
+
+# Strelka - concat
+```{r}
+
+file_run3 <- lapply(1:length(tum_ids), function(x){
+paste0("bcftools concat -a -O z -o ",
+       paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines/",tum_ids[x],"/",tum_ids[x],"_tumor_normal.all.somatic.vcf.gz "),
+       paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines/",tum_ids[x],"/results/variants/somatic.indels.vcf.gz "),
+       paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines/",tum_ids[x],"/results/variants/somatic.snvs.vcf.gz "))
+  })
+
+writeLines(unlist(file_run3), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Strelka_wd_mantasortcut_k9_C.sh")
+```
+
+
+```{r}
+
+file_run4 <- lapply(1:length(tum_ids), function(x){
+paste0("bcftools filter -O z -i 'FILTER=\"PASS\"' ",
+       paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines/",tum_ids[x],"/",tum_ids[x],"_tumor_normal.all.somatic.vcf.gz"),
+       " -o ",  paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines/",tum_ids[x],"/",tum_ids[x],"_tumor_normal.pass.somatic.vcf.gz")," --threads 1")
+
+})
+
+writeLines(unlist(file_run4), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/Strelka_wd_mantasortcut_k9_D.sh")
+```
+
+
+# create tbi of vcf files
+```{r}
+
+# tabix file
+file_run13 <- lapply(1:length(tum_ids), function(x) {
+
+cmd1 <- paste0("tabix -p vcf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines/",tum_ids[x],"/",tum_ids[x],"_tumor_normal.pass.somatic.vcf.gz")
+
+cmd2 <- paste0("tabix -p vcf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_variants_filter2.vcf.gz")
+cmd3 <- paste0("tabix -p vcf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_secondfiltered.vcf.gz")
+commnd <- c(cmd1, cmd2, cmd3)
+return(commnd)
+})
+
+writeLines(unlist(file_run13), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/all_snv_tabix_k9.sh")
+```
+
+# overlap three outputs
+```{r}
+create_dir <- lapply(1:length(tum_ids), function(x){
+dir.create(paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x]))
+})
+
+
+file_run14 <- lapply(1:length(tum_ids), function(x) {
+cmd <- paste0("bcftools isec -n +3 -c none ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/mutect2_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_secondfiltered.vcf.gz "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Strelka_output_wd_manta/canine_celllines/",tum_ids[x],"/",tum_ids[x],"_tumor_normal.pass.somatic.vcf.gz "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/Seurat_output/canine_cellline/",tum_ids[x],"/",tum_ids[x],"_somatic_variants_filter2.vcf.gz "),
+
+paste0(" -o /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x],"/",tum_ids[x],"_tumor_normal.consensus.vcf"),
+paste0(" -p /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x],"/","isec_data")
+)
+return(cmd)
+})
+
+writeLines(unlist(file_run14), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/all_consencus_K9.sh")
+```
+
+# rename chr concensus output
+```{r}
+
+file_run15 <- lapply(1:length(tum_ids), function(x) {
+cmd <- paste0("bcftools  annotate  --rename-chrs /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/chr_list.txt ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x],"/","isec_data/0000.vcf -Oz -o "),
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x],"/","isec_data/0000_ed.vcf"))
+return(cmd)
+})  
+
+writeLines(unlist(file_run15), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/rename_all_consencus_K9.sh")
+```
+
+# run snpEFF
+```{r}
+file_run1 <- lapply(1:length(tum_ids), function(x) {
+cmd <- paste0("java -jar /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/snpEff/snpEff.jar -lof -motif -hgvs -v CanFam4 ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x],"/","isec_data/0000_ed.vcf"),
+paste0(" > /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x],"/","isec_data/0000.eff.vcf"))
+return(cmd)
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/snpeff_anno1_K9.sh")
+```
+
+
+# vcf to maf
+```{r}
+ 
+file_run1 <- lapply(1:length(tum_ids), function(x) {
+
+cmd <- paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/maftools/vcf2maf/vcf2maf.pl  --input-vcf ",
+paste0("/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x],"/","isec_data/0000.eff.vcf"),
+paste0(" --output-maf /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x],"/","isec_data/0000.eff.maf"),
+paste0(" --ref-fasta $VEP_CACHEDIR/canFam4.fa --vep-path $VEP_HOME/bin --ncbi-build UU_Cfam_GSD_1.0 --species canFam4 --cache-version $VEP_VERSION -vep-data  $VEP_CACHEDIR --tumor-id "), tum_ids[x],
+paste0(" --tmp-dir /home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/consencus_SNV/canine_celllines/",tum_ids[x])
+
+)
+return(cmd)
+})
+
+writeLines(unlist(file_run1), "~/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/sortcut_files/vcf2maf_run1_K9.sh")
+```
+
+

@@ -1,0 +1,59 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+vcf_file <- "/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal2b/indel.SNP.recalibrated_99.9.PASS.ed4.annotated_withhead.txt"
+    vcf_obj <- read.vcfR(vcf_file)
+    gt_matrix <- extract.gt(vcf_obj, element = "GT", as.numeric = FALSE)
+    gt_matrix <- as.data.frame(gt_matrix)
+gt_matrix$pos <- rownames(gt_matrix)
+
+#gt_matrix_long <- gt_matrix %>% pivot_longer(!pos ,names_to = "sample", values_to = "val")
+
+```
+
+```{r}
+
+gt_info <- getINFO(vcf_obj)
+
+ann_list <- lapply(gt_info, function(x) {
+ df <-  strsplit(x, split = "\\|")[[1]]
+ df[c(2:4)]
+})
+
+df_base <- as.data.frame(do.call(rbind, ann_list))
+
+```
+
+```{r}
+SNV_data <- cbind(df_base, gt_matrix)
+
+
+ df <-  lapply(1:dim(SNV_data)[1], function(x) {
+   
+print(x)
+ df <-  strsplit(SNV_data$pos, split = "\\_")[[x]]
+
+SNV_data$chr <- df[[x]][1]
+SNV_data$position <- df[[x]][2]
+
+ return(SNV_data)
+})
+
+
+
+write.csv(SNV_data,"/home/garga7/Anjali_data/CNV_data/Step_15/deep_sequencing/SNV_analysis/germline/haplotype/variant_recal2b/indel.SNP.recalibrated_99.9.PASS.ed4.annotated_forpaper.csv")
+
+
+count_data <- as.data.frame(SNV_data) %>% select("V1", "V2","V3", "pos","position") %>% group_by(V3) %>% count(V1,V3)
+
+count_data %>% pivot_wider(!V ,names_from = "V3", values_from = n)
+
+```
+

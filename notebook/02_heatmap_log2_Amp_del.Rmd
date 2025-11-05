@@ -1,0 +1,226 @@
+Jai Babe Di
+Jai Guru Maa Ji
+
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r, warning=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(stringr)
+library(colorRamps)
+library(ComplexHeatmap)
+library(RColorBrewer)
+library(colorRamp2)
+library(Polychrome)
+library(data.table)
+library(viridis)
+library(readxl)
+setwd("~/Anjali_data/CNV_data/Step_15/")
+```
+
+
+```{r}
+# load files
+
+file1 <- read.delim("~/Anjali_data/CNV_data/Step_15/deep_sequencing/cnv_analysis/output_files/all_deepseq_samples.cns", header = T)
+#https://www.mycancergenome.org/content/disease/osteosarcoma/
+file2 <- read.delim("~/Anjali_data/CNV_data/Step_11/input_files/osteosarcoma_gene.txt", header = F)
+
+file3 <- read_excel("~/Anjali_data/CNV_data/Step_15/Input_files/COTC021, 026 and 030 Demographics and NAS 11-26-24.xlsx", sheet = "COTC021 22")
+
+file4 <- read_excel("~/Anjali_data/CNV_data/Step_15/Input_files/Cosmic_Genes_v101_GRCh37.xlsx", sheet = "Cosmic_Genes_v101_GRCh37")
+
+```
+
+```{r}
+#cosmic gene comparision
+#file4$GENE_SYMBOL[file4$GENE_SYMBOL %in% file2$V1 & file4$IS_EXPERT_CURATED == "y"]
+```
+
+
+```{r}
+
+file1 <- file1[grep("normal",file1$Sample_id, ignore.case = T),] # normal
+
+
+#file1 <- file1[grep("normal",file1$Sample_id, ignore.case = T, invert = T),]
+```
+
+
+```{r}
+# MRE11A 
+# Split the genes in file1$gene into individual gene names
+file1_split <- file1 %>%
+  mutate(gene = str_split(gene, ",")) %>%      
+  unnest(gene)                                 
+
+file1_split$gene <- gsub(".[0-9]$","", file1_split$gene)
+# Now, filter rows where gene matches any value in file2$V1
+result <- file1_split %>%
+  filter(gene %in% file2$V1) %>% 
+  select("Sample_id", "log2", "gene")%>% unique() %>%
+  pivot_wider(names_from = "Sample_id", values_from = "log2")
+rownames(result) <- result$gene
+
+# Apply mean to each element in the column some of genes in sapmle have multiple seg value henceforth I took mean of all
+result_mean <- as.data.frame(lapply(result, function(column) {
+  sapply(column, mean)  
+}))
+
+result_mean <- result_mean[-1]
+colnames(result_mean) <- gsub("^X","", colnames(result_mean))
+#colnames(result_mean) <- gsub("_[A-C].cns","", colnames(result_mean))
+
+#https://www.nature.com/articles/s41598-020-57942-7
+result_mean[result_mean >0 & result_mean < 0.2] <- ""
+result_mean[result_mean < 0 & result_mean < -0.2] <- ""
+
+colnames(result_mean)<- gsub("reheadered_|_Tumor.cns|_Tumol.cns","",colnames(result_mean), ignore.case = T)# in tumor
+colnames(result_mean)<- gsub("reheadered_|_Normal.cns","",colnames(result_mean), ignore.case = T)
+colnames(result_mean)<- gsub("^[0-9]+_","",colnames(result_mean), ignore.case = T)
+#write.csv(result_mean,"~/Anjali_data/CNV_data/Step_11/output/Amp_del_matrix.csv")
+```
+
+
+
+
+
+
+```{r}
+#result_mean[result_mean >0 & result_mean < 0.4] <- ""
+#result_mean[result_mean < 0 & result_mean < -0.9] <- ""
+
+result_mean[result_mean != "" & result_mean > 0] <- "AMP"
+result_mean[result_mean != "" & result_mean < 0 ] <- "DEL"
+result_mean[result_mean == 0] <-"" 
+#≤−0.9 and ≥0.4
+
+```
+
+
+```{r}
+result_numeric <- result_mean
+result_numeric[result_numeric == "AMP"] <- 1
+result_numeric[result_numeric == "DEL"] <- -1
+result_numeric[result_numeric == ""] <- NA
+result_numeric[is.na(result_numeric)] <- 0  
+
+# Perform hierarchical clustering on rows and columns
+col_hclust = hclust(dist(t(result_numeric))) 
+row_hclust = hclust(dist(result_numeric))
+
+```
+
+
+```{r}
+#file1 <- file1 %>%
+# Modify column names of result_mean based on condition
+#colnames(result_mean)<- gsub("reheadered_|_Tumor.cns|_Normal.cns|_Tumol.cns|_tumor.cns|_normal.cns","",colnames(result_mean))
+
+```
+
+
+```{r}
+
+set.seed(98765)
+annot_file <- file1_split %>%
+  filter(gene %in% file2$V1)%>% 
+  select("gene", "chromosome")%>% unique()
+
+
+annot_file <- annot_file[!(annot_file$gene == "AURKA" & annot_file$chromosome == "chr24"), ]
+
+annot_file <- annot_file[!(annot_file$gene == "SDHB" & annot_file$chromosome == "chr14"), ]
+annot_file <- annot_file[!(annot_file$gene == "CDK4" & annot_file$chromosome %in% c("chr15", "chr14")), ]
+
+cols = brewer.pal(3, "Set1")[c(1, 2)]
+names(cols) = c("AMP", "DEL")
+
+annot_file <- annot_file[match(rownames(result_mean),annot_file$gene),]
+all(rownames(result_mean) == annot_file$gene)
+# build-in color palette
+Glasbey = glasbey.colors(31)
+
+annot_cols = list(
+  "chromosome" = setNames(Glasbey, unique(annot_file$chromosome))
+)
+
+ha = rowAnnotation(chr=annot_file$chromosome,  col = annot_cols, rn = anno_text(annot_file$chromosome, location = 1,rot = 0, just = "right",gp = gpar(fontsize = 12)),show_legend = FALSE)
+#########
+
+annot_file2 <- data.frame("Sample_ID"=colnames(result_mean))
+annot_file2$Sample_ID_ed <- gsub("^0","", annot_file2$Sample_ID)
+
+merge_data <- merge(annot_file2, file3, by.x = "Sample_ID", by.y = "Patient ID...28", all.x = T)
+annot_file2$breed <- merge_data$breed[match(colnames(result_mean), merge_data$Sample_ID)]
+
+annot_cols2 = list(
+  "breed" = setNames(Glasbey[c(1:18,20)], c("Poodle","Great Dane","Rottweiler","Saint Bernard","Mixed Breed","Labrador Retriever","Bernese Mountain Dog","Great Pyrenees","Golden Retriever","Flat-Coated Retriever","Shorthaired Pointer","Greyhound","Bulldog","Greater Swiss Mountain Dog","Newfoundland","Siberian Husky","Boxer","Catahoula Hound","American Staffordshire Terrier"))
+)
+
+
+ha1 = HeatmapAnnotation(breed=annot_file2$breed,  col = annot_cols2, 
+                      #  rn = anno_text(annot_file2$breed, location = 1,rot = 0, just = "right",gp = gpar(fontsize = 12)),
+                      show_legend = T)
+
+
+```
+
+
+```{r}
+plt = oncoPrint(result_mean,
+           alter_fun = list(
+             background = alter_graphic("rect", width = 0.9, height = 0.9, fill = "#FFFFFF", col = "black"),
+             AMP = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["AMP"]),
+             DEL = alter_graphic("rect", width = 0.85, height = 0.85, fill = cols["DEL"])
+           ), 
+           col = cols,
+           border = "black", 
+           show_column_names = T,
+         # cluster_rows = row_hclust,    
+           #cluster_columns = col_hclust,
+           show_pct = F,
+          pct_gp = gpar(fontsize = 14, face="bold"),
+           row_names_side = "left",
+           top_annotation = NULL,
+           show_row_dend = FALSE,
+          pct_digits = ,
+           show_column_dend = FALSE,
+          left_annotation = ha,
+        bottom_annotation  = ha1,
+        alter_fun_is_vectorized = FALSE
+           )
+#pdf("~/Anjali_data/CNV_data/Step_15/deep_sequencing/cnv_analysis/plots/Amp_del_markergene_heatmap_caninedeepseq_normalonly_wdbreedinfo.pdf", width = 16,height = 16, bg = "white")
+plt
+#saveRDS(plt, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/cnv_analysis/output_files/Amp_del_markergene_heatmap_caninedeepseq_normalonly_wdbreedinfo.rds")
+```
+
+
+```{r}
+# count the marker gene data:
+counts <- data.frame(
+  Gene = rownames(result_mean),
+  AMP_Count = apply(result_mean, 1, function(x) sum(x == "AMP", na.rm = TRUE)),
+  AMP_percent = apply(result_mean, 1, function(x) sum(x == "AMP", na.rm = TRUE)/length(x)*100),
+  DEL_Count = apply(result_mean, 1, function(x) sum(x == "DEL", na.rm = TRUE)),
+  DEL_percent = apply(result_mean, 1, function(x) sum(x == "DEL", na.rm = TRUE)/length(x)*100)
+)
+counts1 <- merge(file2, counts, by.x = "V1", by.y = "Gene", all.x = TRUE)
+#write.csv(counts1, "~/Anjali_data/CNV_data/Step_15/deep_sequencing/cnv_analysis/output_files/Amp_del_markergene_heatmap_caninedeepseq_normalonly_wdbreedinfo.csv")
+```
+
+
+```{r}
+# gender info
+
+df <- result_mean[grep("DMD|ATRX|FANCB",rownames(result_mean)),]
+df1 <- pivot_longer(df, col= colnames(df)) %>% unique()
+df3 <- merge(df1, file3, by.x ="name", by.y ="Patient ID...28", all.x =TRUE)
+df4 <- data.frame("sample_id" = df3$`Patient ID...82`, "sex"=df3$Sex, "variation"=df3$value)
+```
+
